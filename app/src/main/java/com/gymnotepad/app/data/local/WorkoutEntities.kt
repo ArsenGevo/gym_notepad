@@ -14,6 +14,7 @@ data class WorkoutSessionEntity(
     val name: String,
     val status: String,
     val startedAt: Long,
+    val lastActivityAt: Long,
     val completedAt: Long?,
 )
 
@@ -38,6 +39,9 @@ data class SessionExerciseEntity(
     val loadMode: String,
     val repMin: Int,
     val repMax: Int,
+    val instructions: String,
+    val referenceUrl: String,
+    val workoutNote: String,
 )
 
 @Entity(
@@ -50,6 +54,8 @@ data class ExerciseEntity(
     val loadMode: String,
     @ColumnInfo(defaultValue = "'CUSTOM_VALUES'") val progressionType: String,
     val barWeightGrams: Long?,
+    val notes: String,
+    val referenceUrl: String,
     val createdAt: Long,
 )
 
@@ -116,6 +122,8 @@ data class TemplateExerciseRow(
     val workSetCount: Int,
     val repMin: Int,
     val repMax: Int,
+    val notes: String,
+    val referenceUrl: String,
 )
 
 @Entity(
@@ -139,6 +147,8 @@ data class WorkoutSetEntity(
     val effort: String,
     val completed: Boolean,
     val completedAt: Long?,
+    val previousLoadGrams: Long?,
+    val previousReps: Int?,
 )
 
 @Entity(

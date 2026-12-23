@@ -28,7 +28,7 @@ class BackupRepository(
             JSONObject()
                 .put("format", "gym-notepad-backup")
                 .put("formatVersion", 1)
-                .put("databaseVersion", 4)
+                .put("databaseVersion", 5)
                 .put("exportedAt", System.currentTimeMillis())
                 .put("settings", settingsRepository.settings.value.toJson())
                 .put("tables", JSONObject().also { tables ->
@@ -47,7 +47,7 @@ class BackupRepository(
         val root = JSONObject(text)
         require(root.optString("format") == "gym-notepad-backup") { "Неверный формат файла" }
         require(root.optInt("formatVersion") == 1) { "Неподдерживаемая версия резервной копии" }
-        require(root.optInt("databaseVersion") == 4) { "Несовместимая версия базы данных" }
+        require(root.optInt("databaseVersion") in 4..5) { "Несовместимая версия базы данных" }
         val tables = root.getJSONObject("tables")
         insertOrder.forEach { require(tables.has(it)) { "В копии отсутствует таблица $it" } }
 

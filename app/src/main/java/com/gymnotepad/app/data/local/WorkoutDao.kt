@@ -64,9 +64,40 @@ interface WorkoutDao {
     @Query("SELECT * FROM workout_sets WHERE id = :setId LIMIT 1")
     suspend fun getSet(setId: String): WorkoutSetEntity?
 
+    @Query("SELECT * FROM workout_sets WHERE sessionExerciseId = :exerciseId ORDER BY sortOrder")
+    suspend fun getSets(exerciseId: String): List<WorkoutSetEntity>
+
+    @Query(
+        """
+        SELECT ws.* FROM workout_sets ws
+        JOIN session_exercises se ON se.id = ws.sessionExerciseId
+        JOIN workout_sessions session ON session.id = se.sessionId
+        WHERE se.exerciseDefinitionId = :definitionId
+          AND session.status = 'COMPLETED'
+          AND session.id = (
+              SELECT previous.id FROM workout_sessions previous
+              JOIN session_exercises previousExercise ON previousExercise.sessionId = previous.id
+              WHERE previous.status = 'COMPLETED'
+                AND previousExercise.exerciseDefinitionId = :definitionId
+              ORDER BY previous.completedAt DESC LIMIT 1
+          )
+        ORDER BY ws.sortOrder
+        """,
+    )
+    suspend fun getPreviousSets(definitionId: String): List<WorkoutSetEntity>
+
     @Update
     suspend fun updateSet(set: WorkoutSetEntity)
 
     @Query("UPDATE workout_sessions SET status = 'COMPLETED', completedAt = :completedAt WHERE id = :sessionId AND status = 'ACTIVE'")
     suspend fun completeWorkout(sessionId: String, completedAt: Long): Int
+
+    @Query("UPDATE workout_sessions SET lastActivityAt = :at WHERE id = :sessionId AND status = 'ACTIVE'")
+    suspend fun touchWorkout(sessionId: String, at: Long)
+
+    @Query("SELECT MAX(completedAt) FROM workout_sets ws JOIN session_exercises se ON se.id = ws.sessionExerciseId WHERE se.sessionId = :sessionId AND ws.completed = 1")
+    suspend fun getLastCompletedSetTime(sessionId: String): Long?
+
+    @Query("DELETE FROM workout_sessions WHERE id = :sessionId AND status = 'ACTIVE'")
+    suspend fun deleteActiveWorkout(sessionId: String): Int
 }

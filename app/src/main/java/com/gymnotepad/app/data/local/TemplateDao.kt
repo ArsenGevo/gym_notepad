@@ -22,7 +22,7 @@ interface TemplateDao {
         """
         SELECT te.id AS templateExerciseId, te.templateId, te.exerciseId,
                e.name AS exerciseName, e.loadMode, te.sortOrder,
-               te.workSetCount, te.repMin, te.repMax
+               te.workSetCount, te.repMin, te.repMax, e.notes, e.referenceUrl
         FROM template_exercises te
         JOIN exercises e ON e.id = te.exerciseId
         ORDER BY te.templateId, te.sortOrder
@@ -37,7 +37,7 @@ interface TemplateDao {
         """
         SELECT te.id AS templateExerciseId, te.templateId, te.exerciseId,
                e.name AS exerciseName, e.loadMode, te.sortOrder,
-               te.workSetCount, te.repMin, te.repMax
+               te.workSetCount, te.repMin, te.repMax, e.notes, e.referenceUrl
         FROM template_exercises te
         JOIN exercises e ON e.id = te.exerciseId
         WHERE te.templateId = :templateId

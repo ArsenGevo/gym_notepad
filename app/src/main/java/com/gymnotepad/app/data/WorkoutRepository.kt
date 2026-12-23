@@ -12,6 +12,8 @@ data class ExerciseDefinition(
     val progressionType: LoadProgressionType,
     val availableLoadsGrams: List<Long>,
     val barWeightGrams: Long?,
+    val notes: String = "",
+    val referenceUrl: String = "",
 )
 
 data class WorkoutTemplate(
@@ -34,6 +36,7 @@ data class ActiveWorkout(
     val id: String,
     val name: String,
     val startedAt: Long,
+    val lastActivityAt: Long = startedAt,
     val exercises: List<WorkoutExercise>,
 )
 
@@ -52,6 +55,9 @@ data class WorkoutExercise(
     val loadMode: LoadMode,
     val repMin: Int,
     val repMax: Int,
+    val instructions: String = "",
+    val referenceUrl: String = "",
+    val workoutNote: String = "",
     val sets: List<WorkoutSet>,
 )
 
@@ -62,6 +68,8 @@ data class WorkoutSet(
     val reps: Int?,
     val effort: EffortMark,
     val completed: Boolean,
+    val previousLoadGrams: Long? = null,
+    val previousReps: Int? = null,
 )
 
 data class SetInput(
@@ -91,7 +99,10 @@ interface WorkoutRepository {
         progressionType: LoadProgressionType,
         availableLoadsGrams: List<Long>,
         barWeightGrams: Long?,
+        notes: String = "",
+        referenceUrl: String = "",
     )
+    suspend fun updateExerciseNotes(exerciseId: String, notes: String, referenceUrl: String)
     suspend fun updateExerciseLoadConfiguration(
         exerciseId: String,
         progressionType: LoadProgressionType,
@@ -116,7 +127,9 @@ interface WorkoutRepository {
     suspend fun addSetToActiveExercise(sessionExerciseId: String)
     suspend fun removeLastSetFromActiveExercise(sessionExerciseId: String)
     suspend fun saveSet(input: SetInput)
-    suspend fun completeWorkout(sessionId: String)
+    suspend fun updateWorkoutNote(sessionExerciseId: String, note: String)
+    suspend fun completeWorkout(sessionId: String, atLastCompletedSet: Boolean = false)
+    suspend fun cancelWorkout(sessionId: String)
     suspend fun saveBodyWeight(weightGrams: Long)
     suspend fun deleteBodyWeight(measurementId: String)
 }

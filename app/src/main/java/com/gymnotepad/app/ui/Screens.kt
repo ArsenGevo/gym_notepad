@@ -39,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -140,6 +141,8 @@ fun HomeScreen(
             MainNavigationBar(
                 current = AppRoute.Home,
                 onNavigate = onNavigate,
+                activeWorkout = activeWorkout,
+                onContinueWorkout = onContinueWorkout,
             )
         },
     ) { padding ->
@@ -336,6 +339,7 @@ fun ActiveWorkoutScreen(
     onMoveExercise: (String, Int) -> Unit,
     onAddSet: (String) -> Unit,
     onRemoveLastSet: (String) -> Unit,
+    onUpdateWorkoutNote: (String, String) -> Unit,
     onFinish: (String) -> Unit,
 ) {
     var showExercisePicker by rememberSaveable { mutableStateOf(false) }
@@ -509,6 +513,22 @@ fun ActiveWorkoutScreen(
                                 Spacer(Modifier.height(4.dp))
                                 Text("Цель: ${exercise.repMin}–${exercise.repMax} повторений")
                                 Text(exercise.loadMode.loadHint())
+                                if (exercise.instructions.isNotBlank() || exercise.referenceUrl.isNotBlank()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("Памятка", fontWeight = FontWeight.Bold)
+                                    if (exercise.instructions.isNotBlank()) Text(exercise.instructions)
+                                    if (exercise.referenceUrl.isNotBlank()) {
+                                        val uriHandler = LocalUriHandler.current
+                                        TextButton(
+                                            onClick = { runCatching { uriHandler.openUri(exercise.referenceUrl) } },
+                                        ) { Text("Открыть пример выполнения") }
+                                    }
+                                }
+                                WorkoutNoteEditor(
+                                    exerciseId = exercise.id,
+                                    savedNote = exercise.workoutNote,
+                                    onSave = onUpdateWorkoutNote,
+                                )
                                 Spacer(Modifier.height(16.dp))
                                 exercise.sets.forEach { set ->
                                     SetInputRow(
@@ -669,6 +689,19 @@ private fun SetInputRow(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
         }
+        if (set.previousLoadGrams != null || set.previousReps != null) {
+            val previous = buildString {
+                append("Прошлый раз: ")
+                if (set.previousLoadGrams != null && loadMode != LoadMode.BODYWEIGHT) {
+                    append(set.previousLoadGrams.toWeightText(weightUnit))
+                    append(" ")
+                    append(weightUnit.symbol)
+                    if (set.previousReps != null) append(" × ")
+                }
+                set.previousReps?.let { append(it).append(" повт.") }
+            }
+            Text(previous, style = MaterialTheme.typography.labelMedium)
+        }
         Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EffortChip("2+", EffortMark.RIR_2_PLUS, effort) { effort = it }
@@ -690,6 +723,29 @@ private fun SetInputRow(
             Text(if (set.completed) "Обновить подход" else "Сохранить подход")
         }
     }
+}
+
+@Composable
+private fun WorkoutNoteEditor(
+    exerciseId: String,
+    savedNote: String,
+    onSave: (String, String) -> Unit,
+) {
+    var note by rememberSaveable(exerciseId, savedNote) { mutableStateOf(savedNote) }
+    Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        modifier = Modifier.fillMaxWidth(),
+        value = note,
+        onValueChange = { note = it },
+        label = { Text("Комментарий к этой тренировке") },
+        supportingText = { Text("Например: болело плечо или изменил технику") },
+        minLines = 2,
+    )
+    TextButton(
+        modifier = Modifier.fillMaxWidth(),
+        enabled = note.trim() != savedNote,
+        onClick = { onSave(exerciseId, note) },
+    ) { Text("Сохранить комментарий") }
 }
 
 private fun Long.toSignedWeightText(unit: WeightUnit): String =
@@ -763,15 +819,38 @@ fun PlaceholderScreen(
 fun MainNavigationBar(
     current: AppRoute,
     onNavigate: (AppRoute) -> Unit,
+    activeWorkout: ActiveWorkout? = null,
+    onContinueWorkout: () -> Unit = {},
 ) {
-    NavigationBar {
-        mainDestinations.forEach { destination ->
-            NavigationBarItem(
-                selected = current.route == destination.route,
-                onClick = { if (current.route != destination.route) onNavigate(destination) },
-                icon = { Text(destination.label.take(1)) },
-                label = { Text(destination.label) },
-            )
+    Column {
+        if (activeWorkout != null && current != AppRoute.ActiveWorkout) {
+            val sets = activeWorkout.exercises.flatMap { it.sets }
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                onClick = onContinueWorkout,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Активная тренировка", fontWeight = FontWeight.Bold)
+                        Text("${sets.count { it.completed }} из ${sets.size} подходов")
+                    }
+                    Text("Продолжить")
+                }
+            }
+        }
+        NavigationBar {
+            mainDestinations.forEach { destination ->
+                NavigationBarItem(
+                    selected = current.route == destination.route,
+                    onClick = { if (current.route != destination.route) onNavigate(destination) },
+                    icon = { Text(destination.label.take(1)) },
+                    label = { Text(destination.label) },
+                )
+            }
         }
     }
 }

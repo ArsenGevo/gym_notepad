@@ -16,7 +16,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         TemplateExerciseEntity::class,
         BodyWeightMeasurementEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true,
 )
 abstract class GymDatabase : RoomDatabase() {
@@ -52,6 +52,20 @@ abstract class GymDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("CREATE TABLE IF NOT EXISTS body_weight_measurements (id TEXT NOT NULL, measuredAt INTEGER NOT NULL, weightGrams INTEGER NOT NULL, PRIMARY KEY(id))")
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_body_weight_measurements_measuredAt ON body_weight_measurements(measuredAt)")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE workout_sessions ADD COLUMN lastActivityAt INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE workout_sessions SET lastActivityAt = startedAt")
+                db.execSQL("ALTER TABLE exercises ADD COLUMN notes TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE exercises ADD COLUMN referenceUrl TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN instructions TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN referenceUrl TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE session_exercises ADD COLUMN workoutNote TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN previousLoadGrams INTEGER")
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN previousReps INTEGER")
             }
         }
     }

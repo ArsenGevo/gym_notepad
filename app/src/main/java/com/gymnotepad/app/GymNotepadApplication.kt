@@ -12,7 +12,12 @@ class GymNotepadApplication : Application() {
     val userSettingsRepository: UserSettingsRepository by lazy { UserSettingsRepository(applicationContext) }
     val database: GymDatabase by lazy {
         Room.databaseBuilder(applicationContext, GymDatabase::class.java, "gym-notepad.db")
-            .addMigrations(GymDatabase.MIGRATION_1_2, GymDatabase.MIGRATION_2_3, GymDatabase.MIGRATION_3_4)
+            .addMigrations(
+                GymDatabase.MIGRATION_1_2,
+                GymDatabase.MIGRATION_2_3,
+                GymDatabase.MIGRATION_3_4,
+                GymDatabase.MIGRATION_4_5,
+            )
             .build()
     }
     val backupRepository: BackupRepository by lazy { BackupRepository(applicationContext, database, userSettingsRepository) }

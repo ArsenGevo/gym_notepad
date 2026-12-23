@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gymnotepad.app.data.CompletedWorkout
+import com.gymnotepad.app.data.ActiveWorkout
 import com.gymnotepad.app.data.BodyWeightMeasurement
 import com.gymnotepad.app.data.ExerciseProgress
 import com.gymnotepad.app.data.WorkoutSet
@@ -47,11 +48,13 @@ import kotlin.math.roundToInt
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
+    activeWorkout: ActiveWorkout?,
     history: List<CompletedWorkout>,
     progress: List<ExerciseProgress>,
     bodyWeight: List<BodyWeightMeasurement>,
     weightUnit: WeightUnit,
     onNavigate: (AppRoute) -> Unit,
+    onContinueWorkout: () -> Unit,
 ) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("История") }) },
@@ -59,6 +62,8 @@ fun HistoryScreen(
             MainNavigationBar(
                 current = AppRoute.History,
                 onNavigate = onNavigate,
+                activeWorkout = activeWorkout,
+                onContinueWorkout = onContinueWorkout,
             )
         },
     ) { padding ->
@@ -278,6 +283,9 @@ private fun WorkoutHistoryCard(workout: CompletedWorkout, weightUnit: WeightUnit
                         }
                         .ifEmpty { "Нет завершённых подходов" },
                 )
+                if (exercise.workoutNote.isNotBlank()) {
+                    Text("Комментарий: ${exercise.workoutNote}")
+                }
             }
         }
     }

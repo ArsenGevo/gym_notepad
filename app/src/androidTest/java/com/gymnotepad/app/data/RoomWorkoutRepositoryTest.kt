@@ -83,6 +83,8 @@ class RoomWorkoutRepositoryTest {
         assertEquals(32_000L, repeatedSet.loadGrams)
         assertNull(repeatedSet.reps)
         assertEquals(EffortMark.UNKNOWN, repeatedSet.effort)
+        assertEquals(32_000L, repeatedSet.previousLoadGrams)
+        assertEquals(10, repeatedSet.previousReps)
     }
 
     @Test
@@ -185,6 +187,33 @@ class RoomWorkoutRepositoryTest {
         repository.deleteBodyWeight(saved.first().id)
         val afterDeletion = repository.observeBodyWeight().first { it.size == 1 }
         assertEquals(saved.last().weightGrams, afterDeletion.single().weightGrams)
+    }
+
+    @Test
+    fun exerciseAndWorkoutNotesAreSavedSeparately() = runBlocking {
+        repository.ensureStarterData()
+        val exercise = repository.observeExercises().first { it.isNotEmpty() }.first()
+        repository.updateExerciseNotes(
+            exercise.id,
+            "Сиденье 4, нейтральный хват",
+            "https://www.youtube.com/watch?v=example",
+        )
+        val updated = repository.observeExercises().first {
+            it.firstOrNull { item -> item.id == exercise.id }?.notes?.isNotEmpty() == true
+        }.first { it.id == exercise.id }
+        assertEquals("Сиденье 4, нейтральный хват", updated.notes)
+
+        val sessionId = repository.startEmptyWorkout("Заметки")
+        repository.addExerciseToActiveWorkout(sessionId, exercise.id)
+        val added = repository.observeActiveWorkout().filterNotNull().first { it.exercises.isNotEmpty() }
+        assertEquals(updated.notes, added.exercises.single().instructions)
+        assertEquals(updated.referenceUrl, added.exercises.single().referenceUrl)
+
+        repository.updateWorkoutNote(added.exercises.single().id, "Сегодня опустил сиденье")
+        val noted = repository.observeActiveWorkout().filterNotNull().first {
+            it.exercises.single().workoutNote.isNotEmpty()
+        }
+        assertEquals("Сегодня опустил сиденье", noted.exercises.single().workoutNote)
     }
 
     @Test

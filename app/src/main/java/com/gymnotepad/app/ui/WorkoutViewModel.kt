@@ -87,10 +87,18 @@ class WorkoutViewModel(
         progressionType: LoadProgressionType,
         availableLoadsGrams: List<Long>,
         barWeightGrams: Long?,
+        notes: String,
+        referenceUrl: String,
     ) {
         viewModelScope.launch {
-            repository.createExercise(name, loadMode, progressionType, availableLoadsGrams, barWeightGrams)
+            repository.createExercise(
+                name, loadMode, progressionType, availableLoadsGrams, barWeightGrams, notes, referenceUrl,
+            )
         }
+    }
+
+    fun updateExerciseNotes(exerciseId: String, notes: String, referenceUrl: String) {
+        viewModelScope.launch { repository.updateExerciseNotes(exerciseId, notes, referenceUrl) }
     }
 
     fun addExerciseToTemplate(templateId: String, exerciseId: String) {
@@ -173,11 +181,26 @@ class WorkoutViewModel(
         viewModelScope.launch { repository.removeLastSetFromActiveExercise(sessionExerciseId) }
     }
 
-    fun completeWorkout(sessionId: String, onCompleted: () -> Unit) {
+    fun updateWorkoutNote(sessionExerciseId: String, note: String) {
+        viewModelScope.launch { repository.updateWorkoutNote(sessionExerciseId, note) }
+    }
+
+    fun completeWorkout(
+        sessionId: String,
+        atLastCompletedSet: Boolean = false,
+        onCompleted: () -> Unit,
+    ) {
         viewModelScope.launch {
-            repository.completeWorkout(sessionId)
+            repository.completeWorkout(sessionId, atLastCompletedSet)
             lastCompletedSessionId.value = sessionId
             onCompleted()
+        }
+    }
+
+    fun cancelWorkout(sessionId: String, onCancelled: () -> Unit) {
+        viewModelScope.launch {
+            repository.cancelWorkout(sessionId)
+            onCancelled()
         }
     }
 

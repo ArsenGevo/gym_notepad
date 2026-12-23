@@ -46,6 +46,8 @@ class RoomWorkoutRepository(
                 progressionType = LoadProgressionType.valueOf(exercise.progressionType),
                 availableLoadsGrams = options.filter { it.exerciseId == exercise.id }.map { it.loadGrams },
                 barWeightGrams = exercise.barWeightGrams,
+                notes = exercise.notes,
+                referenceUrl = exercise.referenceUrl,
             )
         }
     }
@@ -85,6 +87,8 @@ class RoomWorkoutRepository(
                         LoadMode.DUMBBELL_PER_HAND.name,
                         LoadProgressionType.DUMBBELL_2_KG.name,
                         null,
+                        "",
+                        "",
                         createdAt,
                     ),
                     ExerciseEntity(
@@ -93,6 +97,8 @@ class RoomWorkoutRepository(
                         LoadMode.MACHINE.name,
                         LoadProgressionType.CUSTOM_VALUES.name,
                         null,
+                        "",
+                        "",
                         createdAt,
                     ),
                     ExerciseEntity(
@@ -101,6 +107,8 @@ class RoomWorkoutRepository(
                         LoadMode.EXTERNAL_TOTAL.name,
                         LoadProgressionType.BARBELL_PLATES.name,
                         20_000,
+                        "",
+                        "",
                         createdAt,
                     ),
                     ExerciseEntity(
@@ -109,6 +117,8 @@ class RoomWorkoutRepository(
                         LoadMode.BODYWEIGHT.name,
                         LoadProgressionType.NONE.name,
                         null,
+                        "",
+                        "",
                         createdAt,
                     ),
                 ),
@@ -136,6 +146,8 @@ class RoomWorkoutRepository(
         progressionType: LoadProgressionType,
         availableLoadsGrams: List<Long>,
         barWeightGrams: Long?,
+        notes: String,
+        referenceUrl: String,
     ) {
         val normalized = name.trim()
         if (normalized.isEmpty()) return
@@ -149,6 +161,8 @@ class RoomWorkoutRepository(
                         loadMode = loadMode.name,
                         progressionType = progressionType.name,
                         barWeightGrams = barWeightGrams,
+                        notes = notes.trim(),
+                        referenceUrl = referenceUrl.trim(),
                         createdAt = now(),
                     ),
                 ),
@@ -163,6 +177,13 @@ class RoomWorkoutRepository(
                 },
             )
         }
+    }
+
+    override suspend fun updateExerciseNotes(exerciseId: String, notes: String, referenceUrl: String) {
+        val exercise = templateDao.getExercise(exerciseId) ?: return
+        templateDao.updateExercise(
+            exercise.copy(notes = notes.trim(), referenceUrl = referenceUrl.trim()),
+        )
     }
 
     override suspend fun createTemplate(name: String) {
@@ -256,10 +277,14 @@ class RoomWorkoutRepository(
                         loadMode = definition.loadMode,
                         repMin = 8,
                         repMax = 12,
+                        instructions = definition.notes,
+                        referenceUrl = definition.referenceUrl,
+                        workoutNote = "",
                     ),
                 ),
             )
-            dao.insertSets(newBlankSets(sessionExerciseId, 3))
+            dao.insertSets(newSetsWithHistory(sessionExerciseId, definition.id, 3))
+            dao.touchWorkout(activeSession.id, now())
         }
     }
 
@@ -273,8 +298,26 @@ class RoomWorkoutRepository(
                     exerciseDefinitionId = definition.id,
                     name = definition.name,
                     loadMode = definition.loadMode,
+                    instructions = definition.notes,
+                    referenceUrl = definition.referenceUrl,
                 ),
             )
+            val existingSets = dao.getSets(sessionExerciseId)
+            val suggestions = newSetsWithHistory(sessionExerciseId, definition.id, existingSets.size)
+            existingSets.zip(suggestions).forEach { (existing, suggestion) ->
+                if (!existing.completed) {
+                    dao.updateSet(
+                        existing.copy(
+                            loadGrams = suggestion.loadGrams,
+                            reps = null,
+                            effort = EffortMark.UNKNOWN.name,
+                            previousLoadGrams = suggestion.previousLoadGrams,
+                            previousReps = suggestion.previousReps,
+                        ),
+                    )
+                }
+            }
+            dao.touchWorkout(activeSession.id, now())
         }
     }
 
@@ -286,6 +329,7 @@ class RoomWorkoutRepository(
             dao.getSessionExercises(current.sessionId).forEachIndexed { index, exercise ->
                 if (exercise.sortOrder != index) dao.updateSessionExercise(exercise.copy(sortOrder = index))
             }
+            dao.touchWorkout(current.sessionId, now())
         }
     }
 
@@ -301,6 +345,7 @@ class RoomWorkoutRepository(
             val target = exercises[targetIndex]
             dao.updateSessionExercise(current.copy(sortOrder = target.sortOrder))
             dao.updateSessionExercise(target.copy(sortOrder = current.sortOrder))
+            dao.touchWorkout(current.sessionId, now())
         }
     }
 
@@ -308,7 +353,9 @@ class RoomWorkoutRepository(
         database.withTransaction {
             val exercise = dao.getSessionExercise(sessionExerciseId) ?: return@withTransaction
             dao.getActiveSession()?.takeIf { it.id == exercise.sessionId } ?: return@withTransaction
-            dao.insertSets(newBlankSets(sessionExerciseId, 1, dao.nextSetSortOrder(sessionExerciseId)))
+            val startOrder = dao.nextSetSortOrder(sessionExerciseId)
+            dao.insertSets(newSetsWithHistory(sessionExerciseId, exercise.exerciseDefinitionId, 1, startOrder))
+            dao.touchWorkout(exercise.sessionId, now())
         }
     }
 
@@ -318,6 +365,7 @@ class RoomWorkoutRepository(
             dao.getActiveSession()?.takeIf { it.id == exercise.sessionId } ?: return@withTransaction
             if (dao.getSetCount(sessionExerciseId) <= 1) return@withTransaction
             dao.getLastSet(sessionExerciseId)?.let { dao.deleteSet(it.id) }
+            dao.touchWorkout(exercise.sessionId, now())
         }
     }
 
@@ -333,11 +381,26 @@ class RoomWorkoutRepository(
                     completedAt = if (input.completed) now() else null,
                 ),
             )
+            dao.getSessionExercise(current.sessionExerciseId)?.let { dao.touchWorkout(it.sessionId, now()) }
         }
     }
 
-    override suspend fun completeWorkout(sessionId: String) {
-        dao.completeWorkout(sessionId, now())
+    override suspend fun updateWorkoutNote(sessionExerciseId: String, note: String) {
+        database.withTransaction {
+            val exercise = dao.getSessionExercise(sessionExerciseId) ?: return@withTransaction
+            dao.getActiveSession()?.takeIf { it.id == exercise.sessionId } ?: return@withTransaction
+            dao.updateSessionExercise(exercise.copy(workoutNote = note.trim()))
+            dao.touchWorkout(exercise.sessionId, now())
+        }
+    }
+
+    override suspend fun completeWorkout(sessionId: String, atLastCompletedSet: Boolean) {
+        val completedAt = if (atLastCompletedSet) dao.getLastCompletedSetTime(sessionId) ?: now() else now()
+        dao.completeWorkout(sessionId, completedAt)
+    }
+
+    override suspend fun cancelWorkout(sessionId: String) {
+        dao.deleteActiveWorkout(sessionId)
     }
 
     override suspend fun saveBodyWeight(weightGrams: Long) {
@@ -373,6 +436,9 @@ class RoomWorkoutRepository(
                     loadMode = LoadMode.DUMBBELL_PER_HAND.name,
                     repMin = 8,
                     repMax = 12,
+                    instructions = "",
+                    referenceUrl = "",
+                    workoutNote = "",
                 ),
             ),
         )
@@ -387,6 +453,8 @@ class RoomWorkoutRepository(
                     effort = EffortMark.UNKNOWN.name,
                     completed = false,
                     completedAt = null,
+                    previousLoadGrams = null,
+                    previousReps = null,
                 )
             },
         )
@@ -402,6 +470,7 @@ class RoomWorkoutRepository(
                     previousExercise.exercise.copy(
                         id = newExerciseId,
                         sessionId = newSessionId,
+                        workoutNote = "",
                     ),
                 ),
             )
@@ -414,6 +483,8 @@ class RoomWorkoutRepository(
                         effort = EffortMark.UNKNOWN.name,
                         completed = false,
                         completedAt = null,
+                        previousLoadGrams = previousSet.loadGrams,
+                        previousReps = previousSet.reps,
                     )
                 },
             )
@@ -439,23 +510,13 @@ class RoomWorkoutRepository(
                         loadMode = row.loadMode,
                         repMin = row.repMin,
                         repMax = row.repMax,
+                        instructions = row.notes,
+                        referenceUrl = row.referenceUrl,
+                        workoutNote = "",
                     ),
                 ),
             )
-            dao.insertSets(
-                (0 until row.workSetCount).map { index ->
-                    WorkoutSetEntity(
-                        id = UUID.randomUUID().toString(),
-                        sessionExerciseId = sessionExerciseId,
-                        sortOrder = index,
-                        loadGrams = null,
-                        reps = null,
-                        effort = EffortMark.UNKNOWN.name,
-                        completed = false,
-                        completedAt = null,
-                    )
-                },
-            )
+            dao.insertSets(newSetsWithHistory(sessionExerciseId, row.exerciseId, row.workSetCount))
         }
         return sessionId
     }
@@ -468,31 +529,44 @@ class RoomWorkoutRepository(
                 name = name,
                 status = "ACTIVE",
                 startedAt = now(),
+                lastActivityAt = now(),
                 completedAt = null,
             ),
         )
         return id
     }
 
-    private fun newBlankSets(exerciseId: String, count: Int, startOrder: Int = 0): List<WorkoutSetEntity> =
-        (startOrder until startOrder + count).map { index ->
+    private suspend fun newSetsWithHistory(
+        exerciseId: String,
+        definitionId: String?,
+        count: Int,
+        startOrder: Int = 0,
+    ): List<WorkoutSetEntity> {
+        val previous = definitionId?.let { dao.getPreviousSets(it) }.orEmpty()
+        val fallbackLoad = previous.firstOrNull { it.completed && it.loadGrams != null }?.loadGrams
+        return (startOrder until startOrder + count).map { index ->
+            val previousSet = previous.getOrNull(index) ?: previous.lastOrNull()
             WorkoutSetEntity(
                 id = UUID.randomUUID().toString(),
                 sessionExerciseId = exerciseId,
                 sortOrder = index,
-                loadGrams = null,
+                loadGrams = previousSet?.loadGrams ?: fallbackLoad,
                 reps = null,
                 effort = EffortMark.UNKNOWN.name,
                 completed = false,
                 completedAt = null,
+                previousLoadGrams = previousSet?.loadGrams ?: fallbackLoad,
+                previousReps = previousSet?.reps,
             )
         }
+    }
 }
 
 private fun SessionWithExercises.toDomain(): ActiveWorkout = ActiveWorkout(
     id = session.id,
     name = session.name,
     startedAt = session.startedAt,
+    lastActivityAt = session.lastActivityAt,
     exercises = exercises
         .sortedBy { it.exercise.sortOrder }
         .map { relation ->
@@ -503,6 +577,9 @@ private fun SessionWithExercises.toDomain(): ActiveWorkout = ActiveWorkout(
                 loadMode = LoadMode.valueOf(relation.exercise.loadMode),
                 repMin = relation.exercise.repMin,
                 repMax = relation.exercise.repMax,
+                instructions = relation.exercise.instructions,
+                referenceUrl = relation.exercise.referenceUrl,
+                workoutNote = relation.exercise.workoutNote,
                 sets = relation.sets
                     .sortedBy { it.sortOrder }
                     .map { set ->
@@ -513,6 +590,8 @@ private fun SessionWithExercises.toDomain(): ActiveWorkout = ActiveWorkout(
                             reps = set.reps,
                             effort = EffortMark.valueOf(set.effort),
                             completed = set.completed,
+                            previousLoadGrams = set.previousLoadGrams,
+                            previousReps = set.previousReps,
                         )
                     },
             )
@@ -532,6 +611,9 @@ private fun SessionWithExercises.toCompletedWorkout(): CompletedWorkout = Comple
             loadMode = LoadMode.valueOf(relation.exercise.loadMode),
             repMin = relation.exercise.repMin,
             repMax = relation.exercise.repMax,
+            instructions = relation.exercise.instructions,
+            referenceUrl = relation.exercise.referenceUrl,
+            workoutNote = relation.exercise.workoutNote,
             sets = relation.sets.sortedBy { it.sortOrder }.map { set ->
                 WorkoutSet(
                     id = set.id,
@@ -540,6 +622,8 @@ private fun SessionWithExercises.toCompletedWorkout(): CompletedWorkout = Comple
                     reps = set.reps,
                     effort = EffortMark.valueOf(set.effort),
                     completed = set.completed,
+                    previousLoadGrams = set.previousLoadGrams,
+                    previousReps = set.previousReps,
                 )
             },
         )

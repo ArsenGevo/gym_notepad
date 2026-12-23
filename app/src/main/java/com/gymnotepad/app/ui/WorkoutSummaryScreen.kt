@@ -67,6 +67,22 @@ fun WorkoutSummaryScreen(
                     )
                 }
 
+                val workoutNotes = workout.exercises.filter { it.workoutNote.isNotBlank() }
+                if (workoutNotes.isNotEmpty()) {
+                    item {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("Комментарии к тренировке", fontWeight = FontWeight.Bold)
+                                workoutNotes.forEach { exercise ->
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(exercise.name, fontWeight = FontWeight.SemiBold)
+                                    Text(exercise.workoutNote)
+                                }
+                            }
+                        }
+                    }
+                }
+
                 if (recommendations.isEmpty()) {
                     item { Text("Недостаточно данных для рекомендаций") }
                 } else {

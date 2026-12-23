@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gymnotepad.app.data.ExerciseDefinition
+import com.gymnotepad.app.data.ActiveWorkout
 import com.gymnotepad.app.data.TemplateExercise
 import com.gymnotepad.app.data.WorkoutTemplate
 import com.gymnotepad.app.domain.LoadMode
@@ -42,18 +43,23 @@ import java.math.BigDecimal
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TemplatesScreen(
+    activeWorkout: ActiveWorkout?,
     templates: List<WorkoutTemplate>,
     exercises: List<ExerciseDefinition>,
     onCreateTemplate: (String) -> Unit,
-    onCreateExercise: (String, LoadMode, LoadProgressionType, List<Long>, Long?) -> Unit,
+    onCreateExercise: (String, LoadMode, LoadProgressionType, List<Long>, Long?, String, String) -> Unit,
+    onUpdateExerciseNotes: (String, String, String) -> Unit,
     onUpdateLoadConfiguration: (String, LoadProgressionType, List<Long>, Long?) -> Unit,
     onAddExercise: (String, String) -> Unit,
     onUpdatePrescription: (String, Int, Int, Int) -> Unit,
     onNavigate: (AppRoute) -> Unit,
+    onContinueWorkout: () -> Unit,
 ) {
     var selectedTemplateId by rememberSaveable { mutableStateOf<String?>(null) }
     var templateName by rememberSaveable { mutableStateOf("") }
     var exerciseName by rememberSaveable { mutableStateOf("") }
+    var exerciseNotes by rememberSaveable { mutableStateOf("") }
+    var exerciseReferenceUrl by rememberSaveable { mutableStateOf("") }
     var selectedLoadMode by rememberSaveable { mutableStateOf(LoadMode.EXTERNAL_TOTAL) }
     var selectedProgression by rememberSaveable { mutableStateOf(LoadProgressionType.BARBELL_PLATES) }
     var availableLoads by rememberSaveable { mutableStateOf("") }
@@ -62,6 +68,9 @@ fun TemplatesScreen(
     var configProgression by rememberSaveable { mutableStateOf(LoadProgressionType.CUSTOM_VALUES) }
     var configLoads by rememberSaveable { mutableStateOf("") }
     var configBarWeight by rememberSaveable { mutableStateOf("20") }
+    var editingNotesId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editedNotes by rememberSaveable { mutableStateOf("") }
+    var editedReferenceUrl by rememberSaveable { mutableStateOf("") }
     val effectiveTemplateId = selectedTemplateId ?: templates.firstOrNull()?.id
     val selectedTemplate = templates.firstOrNull { it.id == effectiveTemplateId }
 
@@ -71,6 +80,8 @@ fun TemplatesScreen(
             MainNavigationBar(
                 current = AppRoute.Templates,
                 onNavigate = onNavigate,
+                activeWorkout = activeWorkout,
+                onContinueWorkout = onContinueWorkout,
             )
         },
     ) { padding ->
@@ -150,6 +161,8 @@ fun TemplatesScreen(
                         Column(Modifier.weight(1f)) {
                             Text(exercise.name, fontWeight = FontWeight.Bold)
                             Text(exercise.loadMode.displayName())
+                            if (exercise.notes.isNotBlank()) Text(exercise.notes, maxLines = 2)
+                            if (exercise.referenceUrl.isNotBlank()) Text("Есть ссылка на пример")
                         }
                         Column {
                             TextButton(
@@ -164,6 +177,13 @@ fun TemplatesScreen(
                                     configBarWeight = exercise.barWeightGrams?.kgText() ?: "20"
                                 },
                             ) { Text("Настроить веса") }
+                            TextButton(
+                                onClick = {
+                                    editingNotesId = exercise.id
+                                    editedNotes = exercise.notes
+                                    editedReferenceUrl = exercise.referenceUrl
+                                },
+                            ) { Text("Памятка") }
                         }
                     }
                 }
@@ -224,6 +244,42 @@ fun TemplatesScreen(
                 }
             }
 
+            editingNotesId?.let { exerciseId ->
+                val exercise = exercises.firstOrNull { it.id == exerciseId }
+                if (exercise != null) {
+                    item(key = "notes-$exerciseId") {
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(16.dp)) {
+                                Text("Памятка: ${exercise.name}", fontWeight = FontWeight.Bold)
+                                OutlinedTextField(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    value = editedNotes,
+                                    onValueChange = { editedNotes = it },
+                                    label = { Text("Настройки и особенности выполнения") },
+                                    minLines = 3,
+                                )
+                                OutlinedTextField(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    value = editedReferenceUrl,
+                                    onValueChange = { editedReferenceUrl = it },
+                                    label = { Text("Ссылка на видео или описание") },
+                                    supportingText = { Text("Поддерживаются ссылки http:// и https://") },
+                                    singleLine = true,
+                                )
+                                Button(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    enabled = editedReferenceUrl.isBlank() || editedReferenceUrl.isWebUrl(),
+                                    onClick = {
+                                        onUpdateExerciseNotes(exerciseId, editedNotes, editedReferenceUrl)
+                                        editingNotesId = null
+                                    },
+                                ) { Text("Сохранить памятку") }
+                            }
+                        }
+                    }
+                }
+            }
+
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
@@ -233,6 +289,20 @@ fun TemplatesScreen(
                             value = exerciseName,
                             onValueChange = { exerciseName = it },
                             label = { Text("Название упражнения") },
+                            singleLine = true,
+                        )
+                        OutlinedTextField(
+                            modifier = Modifier.fillMaxWidth(),
+                            value = exerciseNotes,
+                            onValueChange = { exerciseNotes = it },
+                            label = { Text("Памятка к упражнению") },
+                            minLines = 2,
+                        )
+                        OutlinedTextField(
+                            modifier = Modifier.fillMaxWidth(),
+                            value = exerciseReferenceUrl,
+                            onValueChange = { exerciseReferenceUrl = it },
+                            label = { Text("Ссылка на пример") },
                             singleLine = true,
                         )
                         Row(
@@ -280,7 +350,8 @@ fun TemplatesScreen(
                         }
                         Button(
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = exerciseName.isNotBlank(),
+                            enabled = exerciseName.isNotBlank() &&
+                                (exerciseReferenceUrl.isBlank() || exerciseReferenceUrl.isWebUrl()),
                             onClick = {
                                 onCreateExercise(
                                     exerciseName,
@@ -288,8 +359,12 @@ fun TemplatesScreen(
                                     selectedProgression,
                                     availableLoads.parseKgList(),
                                     if (selectedProgression == LoadProgressionType.BARBELL_PLATES) barWeight.toGrams() else null,
+                                    exerciseNotes,
+                                    exerciseReferenceUrl,
                                 )
                                 exerciseName = ""
+                                exerciseNotes = ""
+                                exerciseReferenceUrl = ""
                             },
                         ) { Text("Добавить в каталог") }
                     }
@@ -298,6 +373,9 @@ fun TemplatesScreen(
         }
     }
 }
+
+private fun String.isWebUrl(): Boolean =
+    startsWith("https://", ignoreCase = true) || startsWith("http://", ignoreCase = true)
 
 @Composable
 private fun TemplateExerciseCard(
