@@ -40,10 +40,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.gymnotepad.app.domain.EffortMark
+import com.gymnotepad.app.R
 import com.gymnotepad.app.domain.LoadMode
 import com.gymnotepad.app.domain.adjustRestDuration
 import com.gymnotepad.app.domain.formatRestDuration
@@ -136,7 +138,7 @@ fun HomeScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Gym Notepad") }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
         bottomBar = {
             MainNavigationBar(
                 current = AppRoute.Home,
