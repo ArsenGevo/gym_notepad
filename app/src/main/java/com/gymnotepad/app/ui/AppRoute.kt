@@ -1,7 +1,8 @@
 package com.gymnotepad.app.ui
 
 sealed class AppRoute(val route: String, val label: String) {
-    data object Home : AppRoute("home", "Главная")
+    data object Home : AppRoute("home", "Рабочий стол")
+    data object Weight : AppRoute("weight", "Вес тела")
     data object StartWorkout : AppRoute("start", "Начать")
     data object ActiveWorkout : AppRoute("active", "Тренировка")
     data object WorkoutSummary : AppRoute("summary", "Итоги")

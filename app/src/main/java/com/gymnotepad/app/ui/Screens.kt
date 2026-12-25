@@ -20,8 +20,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -40,19 +38,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.gymnotepad.app.domain.EffortMark
-import com.gymnotepad.app.R
-import com.gymnotepad.app.ui.components.Win95ResumeBar
 import com.gymnotepad.app.domain.LoadMode
 import com.gymnotepad.app.domain.adjustRestDuration
 import com.gymnotepad.app.domain.formatRestDuration
 import com.gymnotepad.app.domain.remainingRestSeconds
 import com.gymnotepad.app.data.ActiveWorkout
-import com.gymnotepad.app.data.CompletedWorkout
 import com.gymnotepad.app.data.BodyWeightMeasurement
 import com.gymnotepad.app.data.ExerciseDefinition
 import com.gymnotepad.app.data.WorkoutSet
@@ -66,25 +60,13 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 
-private val mainDestinations = listOf(
-    AppRoute.Home,
-    AppRoute.History,
-    AppRoute.Templates,
-    AppRoute.Settings,
-)
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(
-    activeWorkout: ActiveWorkout?,
-    lastWorkout: CompletedWorkout?,
+fun WeightScreen(
     bodyWeight: List<BodyWeightMeasurement>,
     onSaveBodyWeight: (Long) -> Unit,
     onDeleteBodyWeight: (String) -> Unit,
     weightUnit: WeightUnit,
-    onStartWorkout: () -> Unit,
-    onContinueWorkout: () -> Unit,
-    onNavigate: (AppRoute) -> Unit,
 ) {
     var showWeightDialog by rememberSaveable { mutableStateOf(false) }
     var weightInput by rememberSaveable { mutableStateOf("") }
@@ -139,15 +121,7 @@ fun HomeScreen(
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.app_name)) }) },
-        bottomBar = {
-            MainNavigationBar(
-                current = AppRoute.Home,
-                onNavigate = onNavigate,
-                activeWorkout = activeWorkout,
-                onContinueWorkout = onContinueWorkout,
-            )
-        },
+        topBar = { TopAppBar(title = { Text("Вес тела") }) },
     ) { padding ->
         LazyColumn(
             modifier = Modifier
@@ -156,47 +130,6 @@ fun HomeScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item {
-                Text(
-                    text = "Готовы к тренировке?",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                )
-                Spacer(Modifier.height(8.dp))
-                Text("Результаты сохраняются на устройстве и доступны без интернета.")
-            }
-            item {
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = if (activeWorkout == null) onStartWorkout else onContinueWorkout,
-                ) {
-                    Text(if (activeWorkout == null) "Начать тренировку" else "Продолжить тренировку")
-                }
-            }
-            if (activeWorkout != null) {
-                item {
-                    val allSets = activeWorkout.exercises.flatMap { it.sets }
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(activeWorkout.name, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(4.dp))
-                            Text("Сохранено подходов: ${allSets.count { it.completed }} из ${allSets.size}")
-                        }
-                    }
-                }
-            }
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Последняя тренировка", fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text(lastWorkout?.name ?: "Пока нет завершённых тренировок")
-                        if (lastWorkout != null) {
-                            Text("Упражнений: ${lastWorkout.exercises.size}")
-                        }
-                    }
-                }
-            }
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp)) {
@@ -784,62 +717,5 @@ private fun EffortChip(
         onClick = { onSelect(if (selected == value) EffortMark.UNKNOWN else value) },
         label = { Text(label) },
     )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PlaceholderScreen(
-    title: String,
-    message: String,
-    currentRoute: AppRoute,
-    onNavigate: (AppRoute) -> Unit,
-) {
-    Scaffold(
-        topBar = { TopAppBar(title = { Text(title) }) },
-        bottomBar = {
-            MainNavigationBar(
-                current = currentRoute,
-                onNavigate = onNavigate,
-            )
-        },
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(24.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(8.dp))
-            Text(message)
-        }
-    }
-}
-
-@Composable
-fun MainNavigationBar(
-    current: AppRoute,
-    onNavigate: (AppRoute) -> Unit,
-    activeWorkout: ActiveWorkout? = null,
-    onContinueWorkout: () -> Unit = {},
-) {
-    Column {
-        if (activeWorkout != null && current != AppRoute.ActiveWorkout) {
-            val sets = activeWorkout.exercises.flatMap { it.sets }
-            Win95ResumeBar(sets.count { it.completed }, sets.size, onContinueWorkout)
-        }
-        NavigationBar {
-            mainDestinations.forEach { destination ->
-                NavigationBarItem(
-                    selected = current.route == destination.route,
-                    onClick = { if (current.route != destination.route) onNavigate(destination) },
-                    icon = { Text(destination.label.take(1)) },
-                    label = { Text(destination.label) },
-                )
-            }
-        }
-    }
 }
 

@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gymnotepad.app.data.UserSettings
-import com.gymnotepad.app.data.ActiveWorkout
 import com.gymnotepad.app.data.WeightUnit
 import com.gymnotepad.app.domain.adjustRestDuration
 import com.gymnotepad.app.domain.formatRestDuration
@@ -40,7 +39,6 @@ import com.gymnotepad.app.domain.formatRestDuration
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    activeWorkout: ActiveWorkout?,
     settings: UserSettings,
     onWeightUnitChange: (WeightUnit) -> Unit,
     onRestSecondsChange: (Int) -> Unit,
@@ -49,8 +47,6 @@ fun SettingsScreen(
     onExportBackup: (Uri) -> Unit,
     onImportBackup: (Uri) -> Unit,
     onMessageShown: () -> Unit,
-    onNavigate: (AppRoute) -> Unit,
-    onContinueWorkout: () -> Unit,
 ) {
     var confirmImport by remember { mutableStateOf(false) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -78,14 +74,6 @@ fun SettingsScreen(
     }
     Scaffold(
         topBar = { TopAppBar(title = { Text("Настройки") }) },
-        bottomBar = {
-            MainNavigationBar(
-                AppRoute.Settings,
-                onNavigate,
-                activeWorkout,
-                onContinueWorkout,
-            )
-        },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),

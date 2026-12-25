@@ -33,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gymnotepad.app.data.ExerciseDefinition
-import com.gymnotepad.app.data.ActiveWorkout
 import com.gymnotepad.app.data.TemplateExercise
 import com.gymnotepad.app.data.WorkoutTemplate
 import com.gymnotepad.app.domain.LoadMode
@@ -43,7 +42,6 @@ import java.math.BigDecimal
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TemplatesScreen(
-    activeWorkout: ActiveWorkout?,
     templates: List<WorkoutTemplate>,
     exercises: List<ExerciseDefinition>,
     onCreateTemplate: (String) -> Unit,
@@ -52,8 +50,6 @@ fun TemplatesScreen(
     onUpdateLoadConfiguration: (String, LoadProgressionType, List<Long>, Long?) -> Unit,
     onAddExercise: (String, String) -> Unit,
     onUpdatePrescription: (String, Int, Int, Int) -> Unit,
-    onNavigate: (AppRoute) -> Unit,
-    onContinueWorkout: () -> Unit,
 ) {
     var selectedTemplateId by rememberSaveable { mutableStateOf<String?>(null) }
     var templateName by rememberSaveable { mutableStateOf("") }
@@ -76,14 +72,6 @@ fun TemplatesScreen(
 
     Scaffold(
         topBar = { TopAppBar(title = { Text("Шаблоны") }) },
-        bottomBar = {
-            MainNavigationBar(
-                current = AppRoute.Templates,
-                onNavigate = onNavigate,
-                activeWorkout = activeWorkout,
-                onContinueWorkout = onContinueWorkout,
-            )
-        },
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
