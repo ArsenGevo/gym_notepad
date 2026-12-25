@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gym Notepad 95 — обои</title>
+<style>
+body{margin:0;background:#163737;color:white;font:16px Tahoma,Arial,sans-serif;text-align:center}
+nav{display:flex;justify-content:center;gap:4px;padding:8px 4px}
+button{font:inherit;font-weight:bold;background:silver;border:3px outset #ddd;min-height:48px;cursor:pointer}
+button[aria-pressed=true]{border-style:inset;background:navy;color:white}
+figure{margin:auto;overflow:hidden;width:min(100%,calc((100dvh - 98px)*.5),512px)}
+figure.all{width:min(100%,1536px)}
+img{display:block;width:300%;transform:translateX(var(--offset,0%))}
+.all img{width:100%;transform:none}
+</style>
+<nav aria-label="Выбор обоев">
+<button aria-pressed="true">Classic Gym</button>
+<button>Old School Gym</button>
+<button>Blueprint</button>
+<button>Все</button>
+</nav>
+<figure><img src="gym95-sport.png" alt="Варианты рабочего стола Gym Notepad 95 со штангой, залом и чертежом"></figure>
+<script>
+const frame = document.querySelector('figure')
+const buttons = document.querySelectorAll('button')
+buttons.forEach((button,index) => button.onclick = () => {
+  buttons.forEach(item => item.setAttribute('aria-pressed',String(item === button)))
+  frame.classList.toggle('all',index === 3)
+  frame.style.setProperty('--offset',(-100*index/3)+'%')
+})
+</script>
+</html>
