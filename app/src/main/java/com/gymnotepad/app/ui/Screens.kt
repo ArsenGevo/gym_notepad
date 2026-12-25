@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.gymnotepad.app.domain.EffortMark
 import com.gymnotepad.app.R
+import com.gymnotepad.app.ui.components.Win95ResumeBar
 import com.gymnotepad.app.domain.LoadMode
 import com.gymnotepad.app.domain.adjustRestDuration
 import com.gymnotepad.app.domain.formatRestDuration
@@ -827,22 +828,7 @@ fun MainNavigationBar(
     Column {
         if (activeWorkout != null && current != AppRoute.ActiveWorkout) {
             val sets = activeWorkout.exercises.flatMap { it.sets }
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
-                onClick = onContinueWorkout,
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Активная тренировка", fontWeight = FontWeight.Bold)
-                        Text("${sets.count { it.completed }} из ${sets.size} подходов")
-                    }
-                    Text("Продолжить")
-                }
-            }
+            Win95ResumeBar(sets.count { it.completed }, sets.size, onContinueWorkout)
         }
         NavigationBar {
             mainDestinations.forEach { destination ->
