@@ -33,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.gymnotepad.app.data.UserSettings
 import com.gymnotepad.app.data.WeightUnit
+import com.gymnotepad.app.data.Wallpaper
 import com.gymnotepad.app.domain.adjustRestDuration
 import com.gymnotepad.app.domain.formatRestDuration
 
@@ -41,6 +42,7 @@ import com.gymnotepad.app.domain.formatRestDuration
 fun SettingsScreen(
     settings: UserSettings,
     onWeightUnitChange: (WeightUnit) -> Unit,
+    onWallpaperChange: (Wallpaper) -> Unit,
     onRestSecondsChange: (Int) -> Unit,
     onAutoStartChange: (Boolean) -> Unit,
     backupMessage: String?,
@@ -80,6 +82,7 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
+            item { WallpaperPicker(settings.wallpaper, onWallpaperChange) }
             item {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

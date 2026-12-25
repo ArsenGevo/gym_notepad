@@ -224,12 +224,16 @@ class RoomWorkoutRepositoryTest {
         repository.saveBodyWeight(82_400)
         settings.setWeightUnit(WeightUnit.POUNDS)
         settings.setRestSeconds(120)
+        settings.setWallpaper(Wallpaper.CLASSIC_GYM)
+        assertEquals(Wallpaper.CLASSIC_GYM, UserSettingsRepository(context).settings.value.wallpaper)
         val file = File(context.cacheDir, "backup-test.json")
 
         backup.exportTo(Uri.fromFile(file))
         repository.observeBodyWeight().first { it.isNotEmpty() }.forEach { repository.deleteBodyWeight(it.id) }
         settings.setWeightUnit(WeightUnit.KILOGRAMS)
+        settings.setWallpaper(Wallpaper.OLD_SCHOOL_GYM)
         backup.importFrom(Uri.fromFile(file))
+        assertEquals(Wallpaper.CLASSIC_GYM, settings.settings.value.wallpaper)
 
         assertEquals(82_400L, repository.observeBodyWeight().first { it.isNotEmpty() }.single().weightGrams)
         assertEquals(WeightUnit.POUNDS, settings.settings.value.weightUnit)

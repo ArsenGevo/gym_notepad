@@ -120,7 +120,7 @@ fun GymNotepadApp(viewModel: WorkoutViewModel) {
     Column(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
         Box(Modifier.weight(1f)) {
             when (page) {
-                AppRoute.Home.route -> Desktop95(activeWorkout, history.firstOrNull(), ::navigate)
+                AppRoute.Home.route -> Desktop95(activeWorkout, history.firstOrNull(), settings.wallpaper, ::navigate)
                 AppRoute.Weight.route -> WeightScreen(
                     bodyWeight = bodyWeight,
                     onSaveBodyWeight = viewModel::saveBodyWeight,
@@ -135,7 +135,7 @@ fun GymNotepadApp(viewModel: WorkoutViewModel) {
                     onStartEmpty = { viewModel.startEmpty(::openActiveWorkout) },
                 )
                 AppRoute.ActiveWorkout.route -> if (activeWorkout == null) {
-                    Desktop95(null, history.firstOrNull(), ::navigate)
+                    Desktop95(null, history.firstOrNull(), settings.wallpaper, ::navigate)
                 } else {
                     val workout = activeWorkout
                     sessions.SaveableStateProvider(workout.id) {
@@ -185,6 +185,7 @@ fun GymNotepadApp(viewModel: WorkoutViewModel) {
                 AppRoute.Settings.route -> SettingsScreen(
                     settings = settings,
                     onWeightUnitChange = viewModel::setWeightUnit,
+                    onWallpaperChange = viewModel::setWallpaper,
                     onRestSecondsChange = viewModel::setRestSeconds,
                     onAutoStartChange = viewModel::setAutoStartRestTimer,
                     backupMessage = backupMessage,

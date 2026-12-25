@@ -14,14 +14,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.res.imageResource
+import com.gymnotepad.app.R
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.gymnotepad.app.R
+import com.gymnotepad.app.data.Wallpaper
 import com.gymnotepad.app.data.ActiveWorkout
 import com.gymnotepad.app.data.CompletedWorkout
 import com.gymnotepad.app.ui.components.*
@@ -87,17 +87,19 @@ private fun PixelIcon(route: AppRoute, modifier: Modifier) {
 }
 
 @Composable
-fun Desktop95(active: ActiveWorkout?, last: CompletedWorkout?, navigate: (AppRoute) -> Unit) {
+fun Desktop95(active: ActiveWorkout?, last: CompletedWorkout?, wallpaper: Wallpaper, navigate: (AppRoute) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(W.desktop).safeDrawingPadding()) {
         val columns = if (maxWidth < 345.dp || androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.15f) 2 else 3
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val sheet = ImageBitmap.imageResource(R.drawable.gym95_atlas)
+        val artHeight = (maxHeight - 210.dp).coerceIn(220.dp, maxOf(220.dp, maxWidth * 1.22f))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(4.dp)) {
             shortcuts(active != null).chunked(columns).forEach { line ->
                 Row(Modifier.fillMaxWidth()) {
                     line.forEach { route ->
                         Column(Modifier.weight(1f).clickable(role = Role.Button) { navigate(route) }.padding(vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            PixelIcon(route, Modifier.size(48.dp))
+                            SportShortcut(sheet, route)
                             Spacer(Modifier.height(6.dp))
                             Text(route.label, color = W.paper, style = W.body, textAlign = TextAlign.Center)
                         }
@@ -105,21 +107,19 @@ fun Desktop95(active: ActiveWorkout?, last: CompletedWorkout?, navigate: (AppRou
                     repeat(columns - line.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
-            Text(stringResource(R.string.app_name), Modifier.fillMaxWidth().padding(12.dp),
-                style = W.heading.copy(fontSize = 30.sp, lineHeight = 36.sp, fontStyle = FontStyle.Italic),
-                color = Color(0xFFA8EDE5), textAlign = TextAlign.End)
             if (active != null) {
                 val sets = active.exercises.flatMap { it.sets }
-                Win95Window("Идёт тренировка") {
-                    Text(active.name, style = W.bold, color = W.ink)
-                    Win95ResumeBar(sets.count { it.completed }, sets.size) { navigate(AppRoute.ActiveWorkout) }
-                }
-            } else {
+                Win95ResumeBar(sets.count { it.completed }, sets.size) { navigate(AppRoute.ActiveWorkout) }
+            }
+            WallpaperArt(sheet, wallpaper, Modifier.fillMaxWidth().height(if (active == null) artHeight else maxOf(210.dp, artHeight - 82.dp)))
+            if (active == null) {
                 Win95Window("Последняя тренировка") {
                     Text(last?.let { "${it.name} · упражнений: ${it.exercises.size}" }
                         ?: "Пока нет завершённых тренировок", style = W.body, color = W.ink)
                     Win95Button("Начать тренировку", { navigate(AppRoute.StartWorkout) }, Modifier.fillMaxWidth())
                 }
+            } else {
+                Text(active.name, Modifier.padding(W.gap), color = W.paper, style = W.bold)
             }
         }
     }

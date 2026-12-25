@@ -26,6 +26,7 @@ import com.gymnotepad.app.domain.LoadMode
 import com.gymnotepad.app.domain.LoadProgressionType
 import com.gymnotepad.app.data.UserSettingsRepository
 import com.gymnotepad.app.data.WeightUnit
+import com.gymnotepad.app.data.Wallpaper
 import com.gymnotepad.app.data.BackupRepository
 import android.net.Uri
 
@@ -213,6 +214,7 @@ class WorkoutViewModel(
     }
 
     fun setWeightUnit(unit: WeightUnit) = settingsRepository.setWeightUnit(unit)
+    fun setWallpaper(value: Wallpaper) = settingsRepository.setWallpaper(value)
     fun setRestSeconds(seconds: Int) = settingsRepository.setRestSeconds(seconds)
     fun setAutoStartRestTimer(enabled: Boolean) = settingsRepository.setAutoStartRestTimer(enabled)
 
