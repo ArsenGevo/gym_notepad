@@ -96,12 +96,13 @@ fun Win95Field(
 @Composable
 fun Win95NumberPicker(
     label: String, value: String, onChange: (String) -> Unit,
-    decrease: () -> Unit, increase: () -> Unit, modifier: Modifier = Modifier,
+    decrease: (() -> Unit)?, increase: (() -> Unit)?, modifier: Modifier = Modifier,
+    keyboard: KeyboardType = KeyboardType.Decimal,
 ) {
     Row(modifier, verticalAlignment = Alignment.Bottom) {
-        Win95Button("−", decrease, description = "Уменьшить — $label")
-        Win95Field(label, value, onChange, Modifier.weight(1f), KeyboardType.Decimal)
-        Win95Button("+", increase, description = "Увеличить — $label")
+        Win95Button("−", decrease ?: {}, enabled = decrease != null, description = "Уменьшить — $label")
+        Win95Field(label, value, onChange, Modifier.weight(1f), keyboard)
+        Win95Button("+", increase ?: {}, enabled = increase != null, description = "Увеличить — $label")
     }
 }
 

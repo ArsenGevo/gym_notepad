@@ -6,6 +6,35 @@ data class LoadPlan(
 )
 
 class LoadPlanner {
+    // Buttons change the displayed load. For assistance, "+" therefore means more help.
+    fun adjacentLoad(
+        type: LoadProgressionType,
+        current: Long?,
+        increase: Boolean,
+        available: List<Long> = emptyList(),
+        bar: Long? = null,
+    ): Long? {
+        if (type == LoadProgressionType.NONE) return null
+        if (type == LoadProgressionType.CUSTOM_VALUES) {
+            return if (increase) available.filter { current == null || it > current }.minOrNull()
+            else current?.let { value -> available.filter { it < value }.maxOrNull() }
+        }
+        val dumbbell = type == LoadProgressionType.DUMBBELL_2_KG
+        val step = if (dumbbell) 2_000L else 2 * STANDARD_PLATES_GRAMS.min()
+        val minimum = when (type) {
+            LoadProgressionType.BARBELL_PLATES -> bar ?: 20_000L
+            LoadProgressionType.PLATE_LOADED -> bar ?: 0L
+            else -> step
+        }
+        if (current == null || current < minimum) {
+            if (!increase) return null
+            return if (minimum == 0L) step else minimum
+        }
+        val delta = if (dumbbell) 0L else (current - minimum) % step
+        val next = if (increase) current + step - delta else current - (if (delta == 0L) step else delta)
+        return next.takeIf { it >= minimum }
+    }
+
     fun nextLoad(
         progressionType: LoadProgressionType,
         loadMode: LoadMode,
