@@ -76,7 +76,7 @@ fun Win95Button(
 @Composable
 fun Win95Field(
     label: String, value: String, onChange: (String) -> Unit,
-    modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text,
+    modifier: Modifier = Modifier, keyboard: KeyboardType = KeyboardType.Text, singleLine: Boolean = true,
 ) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
@@ -87,7 +87,7 @@ fun Win95Field(
             modifier = Modifier.fillMaxWidth().heightIn(min = W.touch)
                 .background(W.paper).bevel(true, focused).padding(10.dp)
                 .semantics { contentDescription = label },
-            textStyle = W.bold.copy(color = W.ink), singleLine = true,
+            textStyle = W.bold.copy(color = W.ink), singleLine = singleLine, minLines = if (singleLine) 1 else 3,
             keyboardOptions = KeyboardOptions(keyboardType = keyboard), interactionSource = source,
         )
     }

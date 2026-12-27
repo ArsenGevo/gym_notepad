@@ -3,22 +3,11 @@ package com.gymnotepad.app.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -32,19 +21,12 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.text.style.TextOverflow
 import com.gymnotepad.app.ui.components.*
 import com.gymnotepad.app.ui.theme.Win95 as W
 import com.gymnotepad.app.domain.LoadPlanner
 import com.gymnotepad.app.domain.LoadProgressionType
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.gymnotepad.app.domain.EffortMark
@@ -126,7 +107,6 @@ fun WeightScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StartWorkoutScreen(
     templates: List<WorkoutTemplate>,
@@ -135,73 +115,26 @@ fun StartWorkoutScreen(
     onStartPrevious: () -> Unit,
     onStartEmpty: () -> Unit,
 ) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Начать тренировку") },
-                navigationIcon = { TextButton(onClick = onBack) { Text("Назад") } },
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item { Text("Из шаблона", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
-            if (templates.isEmpty()) {
-                item { Text("Шаблоны загружаются…") }
-            } else {
-                items(templates.size, key = { templates[it].id }) { index ->
-                    val template = templates[index]
-                    StartOptionCard(
-                        title = template.name,
-                        description = if (template.exercises.any { it.archived })
-                            "Есть архивные упражнения. Для замены откройте «Шаблоны»."
-                        else "Упражнений: ${template.exercises.size}",
-                        onClick = { onStartTemplate(template.id) },
-                    )
+    CatalogWindow("Начать тренировку") {
+        Win95Button("Назад", onBack, Modifier.fillMaxWidth())
+        Win95Window("Из шаблона") {
+            if (templates.isEmpty()) Text("Шаблоны загружаются…", style = W.body, color = W.ink)
+            templates.forEach { template ->
+                Win95Button("${template.name} · ${template.exercises.size} упр.",
+                    { onStartTemplate(template.id) }, Modifier.fillMaxWidth())
+                if (template.exercises.any { it.archived }) {
+                    Text("Есть архивные упражнения. Для замены откройте «Шаблоны».",
+                        Modifier.background(W.note).padding(W.gap), color = W.ink, style = W.body)
                 }
             }
-            item {
-                StartOptionCard(
-                    title = "Повторить прошлую",
-                    description = "Скопировать упражнения и целевые подходы",
-                    onClick = onStartPrevious,
-                )
-            }
-            item {
-                StartOptionCard(
-                    title = "Пустая тренировка",
-                    description = "Добавить упражнения непосредственно в зале",
-                    onClick = onStartEmpty,
-                )
-            }
         }
+        Win95Button("Повторить прошлую", onStartPrevious, Modifier.fillMaxWidth())
+        Text("Скопировать упражнения и целевые подходы.", style = W.body, color = W.ink)
+        Win95Button("Пустая тренировка", onStartEmpty, Modifier.fillMaxWidth())
+        Text("Добавить упражнения непосредственно в зале.", style = W.body, color = W.ink)
     }
 }
 
-@Composable
-private fun StartOptionCard(
-    title: String,
-    description: String,
-    onClick: () -> Unit,
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        onClick = onClick,
-    ) {
-        Column(Modifier.padding(18.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text(description)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ActiveWorkoutScreen(
     workout: ActiveWorkout?,
@@ -249,94 +182,47 @@ fun ActiveWorkoutScreen(
         }
     }
 
-    if (showExercisePicker || exerciseToReplace != null) {
-        AlertDialog(
-            onDismissRequest = {
-                showExercisePicker = false
-                exerciseToReplace = null
-            },
-            title = { Text(if (exerciseToReplace == null) "Добавить упражнение" else "Заменить упражнение") },
-            text = {
-                if (exercises.none { !it.archived }) {
-                    Text("Каталог упражнений пуст")
-                } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
-                        items(exercises.filterNot { it.archived }, key = { it.id }) { exercise ->
-                            TextButton(
-                                modifier = Modifier.fillMaxWidth(),
-                                onClick = {
-                                    val replacing = exerciseToReplace
-                                    if (replacing == null) {
-                                        workout?.let { onAddExercise(it.id, exercise.id) }
-                                    } else {
-                                        onReplaceExercise(replacing, exercise.id)
-                                    }
-                                    showExercisePicker = false
-                                    exerciseToReplace = null
-                                },
-                            ) { Text(exercise.name) }
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showExercisePicker = false
-                    exerciseToReplace = null
-                }) { Text("Отмена") }
-            },
-        )
-    }
-
-    exerciseToRemove?.let { exerciseId ->
-        AlertDialog(
-            onDismissRequest = { exerciseToRemove = null },
-            title = { Text("Удалить упражнение?") },
-            text = { Text("Записанные подходы этого упражнения также будут удалены.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onRemoveExercise(exerciseId)
-                    exerciseToRemove = null
-                }) { Text("Удалить") }
-            },
-            dismissButton = {
-                TextButton(onClick = { exerciseToRemove = null }) { Text("Отмена") }
-            },
-        )
-    }
-
-    if (showFinishWarning) {
-        AlertDialog(
-            onDismissRequest = { showFinishWarning = false },
-            title = { Text("Завершить тренировку?") },
-            text = {
-                Text(
-                    when {
-                        workout?.exercises?.isEmpty() == true -> "В тренировке пока нет упражнений."
-                        else -> "Не заполнено подходов: $incompleteSetCount."
-                    },
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    showFinishWarning = false
-                    workout?.let { onFinish(it.id) }
-                }) { Text("Завершить всё равно") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showFinishWarning = false }) { Text("Продолжить тренировку") }
-            },
-        )
-    }
-
     if (workout == null) return
+    if (showExercisePicker || exerciseToReplace != null) {
+        val replacing = exerciseToReplace
+        fun closePicker() {
+            showExercisePicker = false
+            exerciseToReplace = null
+        }
+        Win95Modal(if (replacing == null) "Добавить упражнение" else "Заменить упражнение", ::closePicker) {
+            var query by rememberSaveable { mutableStateOf("") }
+            Win95Button("Отмена", ::closePicker, Modifier.fillMaxWidth())
+            if (replacing != null) {
+                Text("Выполненные подходы останутся у нового упражнения. Остальные будут заполнены заново.",
+                    Modifier.background(W.note).padding(W.gap), color = W.ink, style = W.body)
+            }
+            Win95Field("Поиск по названию", query, { query = it }, Modifier.fillMaxWidth())
+            ExerciseList(exercises.filter { !it.archived && it.name.contains(query.trim(), true) }) { id ->
+                if (replacing == null) onAddExercise(workout.id, id) else onReplaceExercise(replacing, id)
+                closePicker()
+            }
+        }
+    }
+
+    exerciseToRemove?.let { id ->
+        Win95Dialog("Удалить упражнение?", "Упражнение, его подходы и комментарий будут удалены из тренировки.",
+            "Удалить", { exerciseToRemove = null; onRemoveExercise(id) }, { exerciseToRemove = null })
+    }
+    if (showFinishWarning) {
+        Win95Dialog("Завершить тренировку?",
+            if (workout.exercises.isEmpty()) "В тренировке пока нет упражнений."
+            else "Осталось незаполненных подходов — $incompleteSetCount.",
+            "Завершить всё равно", { showFinishWarning = false; onFinish(workout.id) },
+            { showFinishWarning = false }, cancelLabel = "Продолжить тренировку")
+    }
+
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedSet by rememberSaveable { mutableStateOf<String?>(null) }
     var listOpen by rememberSaveable { mutableStateOf(false) }
     var tools by rememberSaveable { mutableStateOf(false) }
     var removingSet by rememberSaveable { mutableStateOf<String?>(null) }
     removingSet?.let { id ->
-        Win95Dialog("Удалить последний подход?", "Записанный результат будет удалён.", "Удалить", {
+        Win95Dialog("Удалить последний подход?", "Последний подход и его данные будут удалены.", "Удалить", {
             onRemoveLastSet(id)
             removingSet = null
         }, { removingSet = null })
@@ -439,8 +325,7 @@ fun ActiveWorkoutScreen(
                         Row {
                             Win95Button("+ Подход", { onAddSet(exercise.id) }, Modifier.weight(1f))
                             Win95Button("− Последний", {
-                                if (exercise.sets.lastOrNull()?.completed == true) removingSet = exercise.id
-                                else onRemoveLastSet(exercise.id)
+                                removingSet = exercise.id
                             }, Modifier.weight(1f),
                                 enabled = exercise.sets.size > 1)
                         }
@@ -471,16 +356,12 @@ fun ActiveWorkoutScreen(
                     Win95Button(if (exercise.workoutNote.isBlank()) "Комментарий…" else "Комментарий ✓",
                         { noteOpen = !noteOpen }, Modifier.fillMaxWidth())
                     if (noteOpen) {
-                        Dialog(onDismissRequest = { noteOpen = false }) {
-                            MaterialTheme(colorScheme = lightColorScheme()) {
-                                Win95Window("Комментарий", Modifier.verticalScroll(rememberScrollState())) {
-                                    WorkoutNoteEditor(exercise.id, exercise.workoutNote) { id, note ->
-                                        onUpdateWorkoutNote(id, note)
-                                        noteOpen = false
-                                    }
-                                    Win95Button("Закрыть", { noteOpen = false }, Modifier.fillMaxWidth())
-                                }
+                        Win95Modal("Комментарий", { noteOpen = false }) {
+                            WorkoutNoteEditor(exercise.id, exercise.workoutNote) { id, note ->
+                                onUpdateWorkoutNote(id, note)
+                                noteOpen = false
                             }
+                            Win95Button("Отмена", { noteOpen = false }, Modifier.fillMaxWidth())
                         }
                     }
                 }
@@ -576,20 +457,9 @@ private fun WorkoutNoteEditor(
     onSave: (String, String) -> Unit,
 ) {
     var note by rememberSaveable(exerciseId, savedNote) { mutableStateOf(savedNote) }
-    Spacer(Modifier.height(8.dp))
-    OutlinedTextField(
-        modifier = Modifier.fillMaxWidth(),
-        value = note,
-        onValueChange = { note = it },
-        label = { Text("Комментарий к этой тренировке") },
-        supportingText = { Text("Например: болело плечо или изменил технику") },
-        minLines = 2,
-    )
-    TextButton(
-        modifier = Modifier.fillMaxWidth(),
-        enabled = note.trim() != savedNote,
-        onClick = { onSave(exerciseId, note) },
-    ) { Text("Сохранить комментарий") }
+    Win95Field("Комментарий к тренировке", note, { note = it }, Modifier.fillMaxWidth(), singleLine = false)
+    Win95Button("Сохранить комментарий", { onSave(exerciseId, note) }, Modifier.fillMaxWidth(),
+        enabled = note.trim() != savedNote)
 }
 
 private fun Long.toMeasurementDate(): String =

@@ -27,13 +27,21 @@ fun Win95Window(title: String, modifier: Modifier = Modifier, content: @Composab
 }
 
 @Composable
-fun Win95Dialog(title: String, message: String, action: String, confirm: () -> Unit, dismiss: () -> Unit) {
+fun Win95Modal(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = dismiss) {
-        Win95Window(title, Modifier.verticalScroll(rememberScrollState())) {
-            Text(message, color = W.ink, style = W.body)
-            Win95Button(action, confirm, Modifier.fillMaxWidth())
-            Win95Button("Отмена", dismiss, Modifier.fillMaxWidth())
-        }
+        Win95Window(title, Modifier.verticalScroll(rememberScrollState()), content)
+    }
+}
+
+@Composable
+fun Win95Dialog(
+    title: String, message: String, action: String, confirm: () -> Unit, dismiss: () -> Unit,
+    cancelLabel: String? = "Отмена",
+) {
+    Win95Modal(title, dismiss) {
+        Text(message, color = W.ink, style = W.body)
+        Win95Button(action, confirm, Modifier.fillMaxWidth())
+        if (cancelLabel != null) Win95Button(cancelLabel, dismiss, Modifier.fillMaxWidth())
     }
 }
 

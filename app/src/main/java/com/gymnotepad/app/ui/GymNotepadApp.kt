@@ -11,11 +11,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import com.gymnotepad.app.ui.components.*
+import com.gymnotepad.app.ui.theme.Win95 as W
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.gymnotepad.app.domain.isWorkoutStale
@@ -40,7 +38,6 @@ fun GymNotepadApp(viewModel: WorkoutViewModel) {
     val backupMessage = viewModel.backupMessage.collectAsStateWithLifecycle().value
     var summaryId by rememberSaveable { mutableStateOf<String?>(null) }
     var dismissedStaleSessionId by rememberSaveable { mutableStateOf<String?>(null) }
-    var confirmCancellation by rememberSaveable { mutableStateOf(false) }
     val staleWorkout = activeWorkout?.takeIf {
         isWorkoutStale(it.lastActivityAt, System.currentTimeMillis()) && dismissedStaleSessionId != it.id
     }
@@ -56,57 +53,12 @@ fun GymNotepadApp(viewModel: WorkoutViewModel) {
         }
     }
 
-    if (staleWorkout != null && !confirmCancellation) {
-        AlertDialog(
-            onDismissRequest = { dismissedStaleSessionId = staleWorkout.id },
-            title = { Text("Тренировка ещё активна") },
-            text = {
-                Column {
-                    Text("Последняя активность была более 6 часов назад. Выберите, что сделать с тренировкой.")
-                    Button(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
-                            dismissedStaleSessionId = staleWorkout.id
-                            openActiveWorkout()
-                        },
-                    ) { Text("Продолжить тренировку") }
-                    OutlinedButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { showSummary(staleWorkout.id, true) },
-                    ) { Text("Завершить после последнего подхода") }
-                    TextButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { showSummary(staleWorkout.id, false) },
-                    ) { Text("Завершить сейчас") }
-                    TextButton(
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = { confirmCancellation = true },
-                    ) { Text("Отменить тренировку") }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { dismissedStaleSessionId = staleWorkout.id }) { Text("Напомнить позже") }
-            },
-        )
-    }
-
-    if (confirmCancellation && activeWorkout != null) {
-        AlertDialog(
-            onDismissRequest = { confirmCancellation = false },
-            title = { Text("Отменить тренировку?") },
-            text = { Text("Тренировка и записанные в ней подходы будут удалены.") },
-            confirmButton = {
-                Button(onClick = {
-                    viewModel.cancelWorkout(activeWorkout.id) {
-                        confirmCancellation = false
-                        navigate(AppRoute.Home)
-                    }
-                }) { Text("Удалить тренировку") }
-            },
-            dismissButton = {
-                OutlinedButton(onClick = { confirmCancellation = false }) { Text("Назад") }
-            },
+    staleWorkout?.let { workout ->
+        StaleWorkoutDialog(workout.id,
+            dismiss = { dismissedStaleSessionId = workout.id },
+            resume = { dismissedStaleSessionId = workout.id; openActiveWorkout() },
+            finish = { showSummary(workout.id, it) },
+            cancel = { viewModel.cancelWorkout(workout.id) { navigate(AppRoute.Home) } },
         )
     }
 
@@ -202,3 +154,23 @@ fun GymNotepadApp(viewModel: WorkoutViewModel) {
     }
 }
 
+
+@Composable
+internal fun StaleWorkoutDialog(
+    sessionId: String, dismiss: () -> Unit, resume: () -> Unit, finish: (Boolean) -> Unit, cancel: () -> Unit,
+) {
+    var deleting by rememberSaveable(sessionId) { mutableStateOf(false) }
+    if (deleting) {
+        Win95Dialog("Отменить тренировку?", "Тренировка и все её подходы будут удалены.",
+            "Удалить тренировку", cancel, { deleting = false }, cancelLabel = "Назад")
+    } else {
+        Win95Modal("Тренировка ещё активна", dismiss) {
+            Text("Последняя активность была более 6 часов назад.", style = W.body, color = W.ink)
+            Win95Button("Продолжить тренировку", resume, Modifier.fillMaxWidth())
+            Win95Button("Завершить после последнего подхода", { finish(true) }, Modifier.fillMaxWidth())
+            Win95Button("Завершить сейчас", { finish(false) }, Modifier.fillMaxWidth())
+            Win95Button("Отменить тренировку…", { deleting = true }, Modifier.fillMaxWidth())
+            Win95Button("Напомнить позже", dismiss, Modifier.fillMaxWidth())
+        }
+    }
+}

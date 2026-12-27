@@ -330,6 +330,29 @@ class RoomWorkoutRepositoryTest {
     }
 
     @Test
+    fun invalidSettingsDoNotReplaceExistingData() = runBlocking<Unit> {
+        val settings = UserSettingsRepository(context)
+        val originalSettings = settings.settings.value
+        val backup = BackupRepository(context, database, settings)
+        val file = File(context.cacheDir, "invalid-settings.json")
+        val uri = Uri.fromFile(file)
+        try {
+            repository.ensureStarterData()
+            backup.exportTo(uri)
+            val root = JSONObject(file.readText())
+            root.getJSONObject("settings").put("weightUnit", "invalid")
+            file.writeText(root.toString())
+            repository.createTemplate("После экспорта")
+            val before = repository.observeTemplates().first()
+            check(runCatching { backup.importFrom(uri) }.exceptionOrNull() is IllegalArgumentException)
+            assertEquals(before, repository.observeTemplates().first())
+            assertEquals(originalSettings, settings.settings.value)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun importSupportsV4V5AndArchiveInV6() = runBlocking<Unit> {
         val backup = BackupRepository(context, database, UserSettingsRepository(context))
         repository.ensureStarterData()

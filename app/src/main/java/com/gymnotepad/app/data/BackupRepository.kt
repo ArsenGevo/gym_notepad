@@ -48,6 +48,7 @@ class BackupRepository(
         require(root.optString("format") == "gym-notepad-backup") { "Неверный формат файла" }
         require(root.optInt("formatVersion") == 1) { "Неподдерживаемая версия резервной копии" }
         require(root.optInt("databaseVersion") in 4..6) { "Несовместимая версия базы данных" }
+        val settings = settingsRepository.parseBackup(root.getJSONObject("settings"))
         val tables = root.getJSONObject("tables")
         insertOrder.forEach { require(tables.has(it)) { "В копии отсутствует таблица $it" } }
 
@@ -75,7 +76,7 @@ class BackupRepository(
                 }
             }
         }
-        settingsRepository.replaceFromBackup(root.getJSONObject("settings"))
+        settingsRepository.replaceFromBackup(settings)
         database.invalidationTracker.refreshAsync()
     }
 

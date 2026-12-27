@@ -28,14 +28,14 @@ class UserSettingsRepository(context: Context) {
     fun setRestSeconds(seconds: Int) = update(mutableSettings.value.copy(restSeconds = seconds.coerceIn(30, 600)))
     fun setAutoStartRestTimer(enabled: Boolean) = update(mutableSettings.value.copy(autoStartRestTimer = enabled))
 
-    fun replaceFromBackup(json: JSONObject) = update(
-        UserSettings(
-            weightUnit = WeightUnit.valueOf(json.getString("weightUnit")),
-            restSeconds = json.getInt("restSeconds").coerceIn(30, 600),
-            autoStartRestTimer = json.getBoolean("autoStartRestTimer"),
-            wallpaper = wallpaperFrom(json.optString("wallpaper"), mutableSettings.value.wallpaper),
-        ),
+    fun parseBackup(json: JSONObject) = UserSettings(
+        weightUnit = WeightUnit.valueOf(json.getString("weightUnit")),
+        restSeconds = json.getInt("restSeconds").coerceIn(30, 600),
+        autoStartRestTimer = json.getBoolean("autoStartRestTimer"),
+        wallpaper = wallpaperFrom(json.optString("wallpaper"), mutableSettings.value.wallpaper),
     )
+
+    fun replaceFromBackup(settings: UserSettings) = update(settings)
 
     private fun read() = UserSettings(
         weightUnit = runCatching { WeightUnit.valueOf(preferences.getString("weight-unit", null).orEmpty()) }

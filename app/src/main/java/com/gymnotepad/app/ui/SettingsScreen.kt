@@ -1,43 +1,30 @@
 package com.gymnotepad.app.ui
 
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.Card
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import com.gymnotepad.app.data.UserSettings
 import com.gymnotepad.app.data.WeightUnit
 import com.gymnotepad.app.data.Wallpaper
 import com.gymnotepad.app.domain.adjustRestDuration
 import com.gymnotepad.app.domain.formatRestDuration
+import com.gymnotepad.app.ui.components.*
+import com.gymnotepad.app.ui.theme.Win95 as W
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: UserSettings,
@@ -50,77 +37,70 @@ fun SettingsScreen(
     onImportBackup: (Uri) -> Unit,
     onMessageShown: () -> Unit,
 ) {
-    var confirmImport by remember { mutableStateOf(false) }
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
-        uri?.let(onExportBackup)
+    var pending by rememberSaveable { mutableStateOf<Uri?>(null) }
+    val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) {
+        it?.let(onExportBackup)
     }
-    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uri?.let(onImportBackup)
-    }
-    if (confirmImport) {
-        AlertDialog(
-            onDismissRequest = { confirmImport = false },
-            title = { Text("Восстановить резервную копию?") },
-            text = { Text("Текущие тренировки, шаблоны и измерения веса будут заменены данными из файла.") },
-            confirmButton = { Button(onClick = { confirmImport = false; importLauncher.launch(arrayOf("application/json")) }) { Text("Выбрать файл") } },
-            dismissButton = { OutlinedButton(onClick = { confirmImport = false }) { Text("Отмена") } },
-        )
-    }
-    backupMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = onMessageShown,
-            title = { Text("Резервная копия") },
-            text = { Text(message) },
-            confirmButton = { Button(onClick = onMessageShown) { Text("Готово") } },
-        )
-    }
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Настройки") }) },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item { WallpaperPicker(settings.wallpaper, onWallpaperChange) }
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Единицы веса", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(settings.weightUnit == WeightUnit.KILOGRAMS, { onWeightUnitChange(WeightUnit.KILOGRAMS) }, label = { Text("Килограммы") })
-                            FilterChip(settings.weightUnit == WeightUnit.POUNDS, { onWeightUnitChange(WeightUnit.POUNDS) }, label = { Text("Фунты") })
-                        }
-                        Text("Хранение остаётся точным в граммах; меняются только ввод и отображение.")
+    val restore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { pending = it }
+    pending?.let { uri ->
+        val resolver = LocalContext.current.contentResolver
+        val name by produceState(uri.lastPathSegment ?: "JSON", uri) {
+            val displayName = withContext(Dispatchers.IO) {
+                runCatching {
+                    resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                        if (it.moveToFirst()) it.getString(0) else null
                     }
-                }
+                }.getOrNull()
             }
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Таймер отдыха", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(formatRestDuration(settings.restSeconds), style = MaterialTheme.typography.headlineMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(onClick = { onRestSecondsChange(adjustRestDuration(settings.restSeconds, -30)) }) { Text("−30") }
-                            OutlinedButton(onClick = { onRestSecondsChange(adjustRestDuration(settings.restSeconds, 30)) }) { Text("+30") }
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("Автозапуск после подхода")
-                            Switch(settings.autoStartRestTimer, onAutoStartChange)
-                        }
-                    }
-                }
-            }
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Резервная копия", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text("JSON-файл содержит тренировки, шаблоны, упражнения, вес тела и настройки.")
-                        Button(modifier = Modifier.fillMaxWidth(), onClick = { exportLauncher.launch("gym-notepad-backup.json") }) { Text("Экспортировать") }
-                        OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = { confirmImport = true }) { Text("Восстановить из файла") }
-                    }
-                }
-            }
+            if (!displayName.isNullOrBlank()) value = displayName
         }
+        RestoreDialog(name, { pending = null; onImportBackup(uri) }, { pending = null })
     }
+    backupMessage?.let {
+        Win95Dialog("Резервная копия", it, "Готово", onMessageShown, onMessageShown, cancelLabel = null)
+    }
+    CatalogWindow("Настройки") {
+        Win95Window("Единицы веса") {
+            Column(Modifier.selectableGroup()) {
+                WeightUnit.entries.forEach { unit ->
+                    val selected = settings.weightUnit == unit
+                    Row(Modifier.fillMaxWidth().heightIn(min = W.touch)
+                        .selectable(selected, role = Role.RadioButton) { onWeightUnitChange(unit) }
+                        .background(if (selected) W.title else W.paper).padding(W.gap),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        val color = if (selected) W.paper else W.ink
+                        Text(if (unit == WeightUnit.KILOGRAMS) "Килограммы (кг)" else "Фунты (lb)",
+                            Modifier.weight(1f), color = color, style = W.bold)
+                        if (selected) Text("✓", color = color, style = W.bold)
+                    }
+                }
+            }
+            Text("Записанные значения сохраняются в граммах.", color = W.ink, style = W.body)
+        }
+        Win95Window("Таймер отдыха") {
+            Text("По умолчанию · ${formatRestDuration(settings.restSeconds)}", color = W.title, style = W.heading)
+            Row(horizontalArrangement = Arrangement.spacedBy(W.gap)) {
+                listOf(-30, 30).forEach { delta ->
+                    val next = adjustRestDuration(settings.restSeconds, delta)
+                    Win95Button(if (delta > 0) "+30 с" else "−30 с", { onRestSecondsChange(next) },
+                        Modifier.weight(1f), enabled = next != settings.restSeconds)
+                }
+            }
+            Win95CheckBox("Автостарт после подхода", settings.autoStartRestTimer, onAutoStartChange)
+        }
+        Win95Window("Резервная копия") {
+            Text("В JSON входят тренировки, шаблоны, каталог, измерения веса и настройки.",
+                color = W.ink, style = W.body)
+            Win95Button("Экспортировать…", { export.launch("gym-notepad-backup.json") }, Modifier.fillMaxWidth())
+            Win95Button("Восстановить из файла…", { restore.launch(arrayOf("application/json")) }, Modifier.fillMaxWidth())
+        }
+        WallpaperPicker(settings.wallpaper, onWallpaperChange)
+    }
+}
+
+@Composable
+internal fun RestoreDialog(name: String, confirm: () -> Unit, dismiss: () -> Unit) {
+    Win95Dialog("Восстановить данные?",
+        "Файл «$name» заменит все тренировки, включая активную, шаблоны, каталог, измерения веса и настройки. Это действие нельзя отменить.",
+        "Заменить данные", confirm, dismiss)
 }
