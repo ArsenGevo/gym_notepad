@@ -66,6 +66,38 @@ class WorkoutAnalyticsTest {
         assertEquals(listOf(36, 29, 24), result.trend.map { it.repsAtLoad })
     }
 
+    @Test
+    fun `same-load chart skips intervening weights before applying limit`() {
+        val history = (11L downTo 1L).map { day ->
+            val weight = if (day == 1L || day == 11L) 32_000L else 30_000L
+            workout(exercise(LoadMode.EXTERNAL_TOTAL, weight, listOf(day.toInt(), 8)), day)
+        }
+        val result = analytics.calculate(history).single()
+        assertEquals(2_000L, result.difficultyChangeGrams)
+        assertEquals(19, result.currentRepsAtLoad)
+        assertEquals(9, result.previousRepsAtSameLoad)
+        assertEquals(10, result.repsChangeAtSameLoad)
+        assertEquals(listOf(1L, 11L), result.repetitionsAtCurrentLoad().map { it.completedAt })
+        assertEquals(listOf(9, 19), result.repetitionsAtCurrentLoad().map { it.repsAtLoad })
+        assertEquals(11, result.trend.size)
+    }
+
+    @Test
+    fun `bodyweight chart retains last eight sessions across rename`() {
+        val history = (10L downTo 1L).map { day ->
+            val original = exercise(LoadMode.BODYWEIGHT, 0, listOf(8, 10))
+            workout(original.copy(
+                name = if (day == 10L) "Новое" else "Старое",
+                sets = original.sets.map { it.copy(loadGrams = null) },
+            ), day)
+        }
+        val result = analytics.calculate(history).single()
+        assertEquals("Новое", result.exerciseName)
+        assertNull(result.currentLoadGrams)
+        assertEquals((3L..10L).toList(), result.repetitionsAtCurrentLoad().map { it.completedAt })
+        assertEquals(List(8) { 18 }, result.repetitionsAtCurrentLoad().map { it.repsAtLoad })
+    }
+
     private fun workout(exercise: WorkoutExercise, completedAt: Long = 1) = CompletedWorkout(
         id = "workout-${exercise.sets.first().loadGrams}",
         name = "Тренировка",

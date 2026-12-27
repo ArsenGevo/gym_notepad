@@ -38,7 +38,7 @@ fun Win95Dialog(title: String, message: String, action: String, confirm: () -> U
 }
 
 @Composable
-fun Win95Table(headers: List<String>, rows: List<List<String>>, selected: Int?, onSelect: (Int) -> Unit) {
+fun Win95Table(headers: List<String>, rows: List<List<String>>, selected: Int? = null, onSelect: ((Int) -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().background(W.paper).bevel(true)) {
         Row {
             headers.forEach {
@@ -50,7 +50,7 @@ fun Win95Table(headers: List<String>, rows: List<List<String>>, selected: Int?, 
             val active = index == selected
             Row(Modifier.fillMaxWidth().heightIn(min = W.touch)
                 .background(if (active) W.title else W.paper)
-                .selectable(active) { onSelect(index) }, verticalAlignment = Alignment.CenterVertically) {
+                .then(if (onSelect == null) Modifier else Modifier.selectable(active) { onSelect(index) }), verticalAlignment = Alignment.CenterVertically) {
                 headers.indices.forEach { col ->
                     Text(cells.getOrNull(col).orEmpty(), Modifier.weight(1f).padding(5.dp),
                         style = W.body, color = if (active) W.paper else W.ink)

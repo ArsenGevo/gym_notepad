@@ -1,50 +1,29 @@
 package com.gymnotepad.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.gymnotepad.app.data.CompletedWorkout
-import com.gymnotepad.app.data.BodyWeightMeasurement
-import com.gymnotepad.app.data.ExerciseProgress
-import com.gymnotepad.app.data.WorkoutSet
+import com.gymnotepad.app.data.*
+import com.gymnotepad.app.domain.EffortMark
 import com.gymnotepad.app.domain.LoadMode
-import com.gymnotepad.app.data.WeightUnit
 import com.gymnotepad.app.domain.formatWeight
-import com.gymnotepad.app.domain.symbol
-import com.gymnotepad.app.domain.toWeightValue
-import java.math.BigDecimal
+import com.gymnotepad.app.ui.components.*
+import com.gymnotepad.app.ui.theme.Win95 as W
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HistoryScreen(
     history: List<CompletedWorkout>,
@@ -52,245 +31,146 @@ fun HistoryScreen(
     bodyWeight: List<BodyWeightMeasurement>,
     weightUnit: WeightUnit,
 ) {
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("История") }) },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item {
-                Text("Вес тела", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-            if (bodyWeight.isEmpty()) {
-                item { Text("Добавьте измерения на главной, чтобы увидеть динамику.") }
-            } else {
-                item { BodyWeightProgressCard(bodyWeight, weightUnit) }
-            }
-
-            item {
-                Text("Прогресс упражнений", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-            if (progress.isEmpty()) {
-                item { Text("Завершите первую тренировку, чтобы появилась аналитика.") }
-            } else {
-                items(progress, key = { it.exerciseKey }) { item -> ProgressCard(item, weightUnit) }
-            }
-
-            item {
-                Spacer(Modifier.height(4.dp))
-                Text("Тренировки", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-            }
-            if (history.isEmpty()) {
-                item { Text("История пока пуста") }
-            } else {
-                items(history, key = { it.id }) { workout -> WorkoutHistoryCard(workout, weightUnit) }
-            }
+    var charts by rememberSaveable { mutableStateOf(false) }
+    BackHandler(charts) { charts = false }
+    Column(Modifier.fillMaxSize().background(W.desktop).statusBarsPadding().padding(W.gap),
+        verticalArrangement = Arrangement.spacedBy(W.gap)) {
+        Win95Window(if (charts) "Прогресс" else "История") {
+            Win95Button(if (charts) "← История тренировок" else "Графики прогресса",
+                { charts = !charts }, Modifier.fillMaxWidth())
         }
-    }
-}
-
-@Composable
-private fun BodyWeightProgressCard(measurementsNewestFirst: List<BodyWeightMeasurement>, weightUnit: WeightUnit) {
-    val latest = measurementsNewestFirst.first()
-    val previous = measurementsNewestFirst.getOrNull(1)
-    val points = measurementsNewestFirst.take(12).asReversed()
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(
-                text = "Сейчас: ${latest.weightGrams.formatWeight(weightUnit)}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-            )
-            previous?.let {
-                val delta = latest.weightGrams - it.weightGrams
-                Text(
-                    when {
-                        delta > 0 -> "К предыдущему: +${delta.formatWeight(weightUnit)}"
-                        delta < 0 -> "К предыдущему: −${(-delta).formatWeight(weightUnit)}"
-                        else -> "Без изменений относительно предыдущего"
-                    },
-                )
-            }
-            Spacer(Modifier.height(8.dp))
-            TrendChart(
-                values = points.map { it.weightGrams.toWeightValue(weightUnit) },
-                timestamps = points.map { it.measuredAt },
-                valueFormatter = { value -> "${value.formatChartNumber()} ${weightUnit.symbol}" },
-            )
-        }
-    }
-}
-
-@Composable
-private fun ProgressCard(progress: ExerciseProgress, weightUnit: WeightUnit) {
-    val canShowLoad = progress.trend.any { it.loadGrams != null }
-    var metric by rememberSaveable(progress.exerciseKey) {
-        mutableStateOf(if (canShowLoad) ChartMetric.Load else ChartMetric.Repetitions)
-    }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(progress.exerciseName, fontWeight = FontWeight.Bold)
-            Text("Рабочая нагрузка: ${progress.currentLoadGrams.formatLoad(progress.loadMode, weightUnit)}")
-            progress.difficultyChangeGrams?.let { delta ->
-                Text(
-                    text = when {
-                        delta > 0 -> "Сложность выросла на ${delta.formatWeight(weightUnit)}"
-                        delta < 0 -> "Сложность снизилась на ${(-delta).formatWeight(weightUnit)}"
-                        else -> "Рабочая нагрузка без изменений"
-                    },
-                    color = if (delta > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                )
-            }
-            val previousReps = progress.previousRepsAtSameLoad
-            if (previousReps == null) {
-                Text("Повторения при этой нагрузке: ${progress.currentRepsAtLoad}")
-            } else {
-                val delta = progress.repsChangeAtSameLoad ?: 0
-                Text("При том же весе: $previousReps → ${progress.currentRepsAtLoad} (${delta.signed()})")
-            }
-            if (progress.trend.isNotEmpty()) {
-                Spacer(Modifier.height(12.dp))
-                if (canShowLoad) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
-                            selected = metric == ChartMetric.Load,
-                            onClick = { metric = ChartMetric.Load },
-                            label = { Text(if (progress.loadMode == LoadMode.ASSISTANCE) "Помощь" else "Вес") },
-                        )
-                        FilterChip(
-                            selected = metric == ChartMetric.Repetitions,
-                            onClick = { metric = ChartMetric.Repetitions },
-                            label = { Text("Повторения") },
-                        )
+        key(charts) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(W.gap)) {
+                if (charts) {
+                    if (bodyWeight.isNotEmpty()) item {
+                        Win95Window("Вес тела") { WeightTrend(bodyWeight, weightUnit) }
                     }
-                }
-                val recent = progress.trend.takeLast(8)
-                if (metric == ChartMetric.Load && canShowLoad) {
-                    if (progress.loadMode == LoadMode.ASSISTANCE) {
-                        Text("Динамика помощи — меньше означает прогресс")
-                    } else {
-                        Text("Динамика рабочего веса")
-                    }
-                    val loadPoints = recent.filter { it.loadGrams != null }
-                    TrendChart(
-                        values = loadPoints.map { requireNotNull(it.loadGrams).toWeightValue(weightUnit) },
-                        timestamps = loadPoints.map { it.completedAt },
-                        valueFormatter = { value -> "${value.formatChartNumber()} ${weightUnit.symbol}" },
-                    )
+                    if (progress.isEmpty()) item { EmptyHistory() }
+                    items(progress, key = { it.exerciseKey }) { ProgressWindow(it, weightUnit) }
                 } else {
-                    Text("Сумма повторений на рабочей нагрузке")
-                    TrendChart(
-                        values = recent.map { it.repsAtLoad.toFloat() },
-                        timestamps = recent.map { it.completedAt },
-                        valueFormatter = { value -> "${value.roundToInt()} повт." },
-                    )
-                }
-            }
-        }
-    }
-}
-
-private enum class ChartMetric { Load, Repetitions }
-
-@Composable
-private fun TrendChart(
-    values: List<Float>,
-    timestamps: List<Long>,
-    valueFormatter: (Float) -> String,
-) {
-    if (values.isEmpty()) return
-    val lineColor = MaterialTheme.colorScheme.primary
-    val gridColor = MaterialTheme.colorScheme.outlineVariant
-    val min = values.minOrNull() ?: 0f
-    val max = values.maxOrNull() ?: min
-
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(valueFormatter(min), style = MaterialTheme.typography.labelMedium)
-        if (max != min) Text(valueFormatter(max), style = MaterialTheme.typography.labelMedium)
-    }
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(140.dp)
-            .padding(vertical = 8.dp),
-    ) {
-        val horizontalPadding = 10.dp.toPx()
-        val verticalPadding = 8.dp.toPx()
-        val chartWidth = size.width - horizontalPadding * 2
-        val chartHeight = size.height - verticalPadding * 2
-        repeat(3) { index ->
-            val y = verticalPadding + chartHeight * index / 2f
-            drawLine(gridColor, start = androidx.compose.ui.geometry.Offset(horizontalPadding, y), end = androidx.compose.ui.geometry.Offset(size.width - horizontalPadding, y))
-        }
-        val points = values.mapIndexed { index, value ->
-            val x = if (values.size == 1) {
-                horizontalPadding + chartWidth / 2f
-            } else {
-                horizontalPadding + chartWidth * index / values.lastIndex
-            }
-            val y = if (max == min) {
-                verticalPadding + chartHeight / 2f
-            } else {
-                verticalPadding + chartHeight * (1f - (value - min) / (max - min))
-            }
-            androidx.compose.ui.geometry.Offset(x, y)
-        }
-        val path = Path().apply {
-            moveTo(points.first().x, points.first().y)
-            points.drop(1).forEach { lineTo(it.x, it.y) }
-        }
-        drawPath(path, lineColor, style = Stroke(width = 3.dp.toPx()))
-        points.forEach { drawCircle(lineColor, radius = 4.dp.toPx(), center = it) }
-    }
-    if (timestamps.isNotEmpty()) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(timestamps.first().formatDate(), style = MaterialTheme.typography.labelSmall)
-            if (timestamps.size > 1) Text(timestamps.last().formatDate(), style = MaterialTheme.typography.labelSmall)
-        }
-    }
-}
-
-@Composable
-private fun WorkoutHistoryCard(workout: CompletedWorkout, weightUnit: WeightUnit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(workout.name, fontWeight = FontWeight.Bold)
-                Text(workout.completedAt.formatDate())
-            }
-            workout.exercises.forEach { exercise ->
-                Spacer(Modifier.height(8.dp))
-                Text(exercise.name, fontWeight = FontWeight.SemiBold)
-                Text(
-                    exercise.sets
-                        .filter(WorkoutSet::completed)
-                        .joinToString(" · ") { set ->
-                            "${set.loadGrams.formatLoad(exercise.loadMode, weightUnit)} × ${set.reps ?: "—"}"
+                    if (history.isEmpty()) item { EmptyHistory() }
+                    items(history, key = { it.id }) { workout ->
+                        Win95Window("${workout.completedAt.formatDate()} · ${workout.name}") {
+                            WorkoutTotals(workout)
+                            workout.exercises.forEach { exercise ->
+                                Text(exercise.name, style = W.bold, color = W.ink)
+                                val sets = exercise.sets.filter { it.completed }
+                                if (sets.isEmpty()) Text("Нет завершённых подходов", style = W.body, color = W.ink)
+                                else Win95Table(listOf("№", "Нагрузка", "Повт.", "RIR"), sets.map { set ->
+                                    listOf((set.order + 1).toString(), set.loadGrams.formatLoad(exercise.loadMode, weightUnit),
+                                        set.reps?.toString() ?: "—", when (set.effort) {
+                                            EffortMark.UNKNOWN -> "—"
+                                            EffortMark.RIR_2_PLUS -> "2+"
+                                            EffortMark.RIR_1 -> "1"
+                                            EffortMark.FAILURE -> "Отказ"
+                                        })
+                                })
+                                if (exercise.workoutNote.isNotBlank()) WorkoutComment(exercise.workoutNote)
+                            }
                         }
-                        .ifEmpty { "Нет завершённых подходов" },
-                )
-                if (exercise.workoutNote.isNotBlank()) {
-                    Text("Комментарий: ${exercise.workoutNote}")
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun EmptyHistory() {
+    Win95Window("Нет результатов") {
+        Text("Завершите первую тренировку, чтобы увидеть результаты.", style = W.body, color = W.ink)
+    }
+}
+
+@Composable
+internal fun WorkoutComment(note: String) {
+    Text(note, Modifier.fillMaxWidth().background(W.note).padding(W.gap), color = W.ink, style = W.body)
+}
+
+@Composable
+internal fun WeightTrend(measurements: List<BodyWeightMeasurement>, unit: WeightUnit) {
+    val latest = measurements.firstOrNull() ?: return
+    Text(latest.weightGrams.formatWeight(unit), style = W.heading, color = W.title)
+    measurements.getOrNull(1)?.let {
+        val delta = latest.weightGrams - it.weightGrams
+        val change = if (delta > 0) "+" else ""
+        Text("К предыдущему измерению  $change${delta.formatWeight(unit)}", style = W.body, color = W.ink)
+    }
+    TrendChart(measurements.take(12).asReversed().map { it.measuredAt to it.weightGrams }) { it.formatWeight(unit) }
+}
+
+@Composable
+private fun ProgressWindow(progress: ExerciseProgress, unit: WeightUnit) = with(progress) {
+    var reps by rememberSaveable(exerciseKey) { mutableStateOf(false) }
+    val hasLoad = trend.any { it.loadGrams != null }
+    val load = currentLoadGrams.formatLoad(loadMode, unit)
+    Win95Window(exerciseName) {
+        Text("Рабочая нагрузка · $load", style = W.bold, color = W.ink)
+        difficultyChangeGrams?.let { delta ->
+            Text(when {
+                delta > 0 -> "Сложность выросла на ${delta.formatWeight(unit)}"
+                delta < 0 -> "Сложность снизилась на ${(-delta).formatWeight(unit)}"
+                else -> "Нагрузка без изменений"
+            }, style = W.body, color = W.ink)
+        }
+        val comparison = previousRepsAtSameLoad?.let {
+            val delta = currentRepsAtLoad - it
+            "$it → $currentRepsAtLoad (${if (delta > 0) "+" else ""}$delta)"
+        } ?: currentRepsAtLoad.toString()
+        Text("Повторения при той же нагрузке · $comparison", style = W.body, color = W.ink)
+        if (hasLoad) Win95Button(if (reps) "Показать нагрузку" else "Показать повторения",
+            { reps = !reps }, Modifier.fillMaxWidth())
+        if (reps || !hasLoad) {
+            Text("Сумма повторений · $load", style = W.bold, color = W.title)
+            TrendChart(repetitionsAtCurrentLoad().map { it.completedAt to it.repsAtLoad.toLong() }) { "$it повт." }
+        } else {
+            Text(if (loadMode == LoadMode.ASSISTANCE) "Помощь · меньше означает прогресс" else "Рабочий вес",
+                style = W.bold, color = W.title)
+            TrendChart(trend.mapNotNull { p -> p.loadGrams?.let { p.completedAt to it } }.takeLast(8)) {
+                it.formatWeight(unit)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrendChart(points: List<Pair<Long, Long>>, format: (Long) -> String) {
+    if (points.isEmpty()) return
+    val low = points.minOf { it.second }
+    val high = points.maxOf { it.second }
+    val description = points.joinToString { (date, value) -> "${date.formatDate()} · ${format(value)}" }
+    Column(Modifier.fillMaxWidth().background(W.paper).bevel(true).padding(W.gap)) {
+        Text(format(high), style = W.bold, color = W.title)
+        Canvas(Modifier.fillMaxWidth().height(100.dp).semantics { contentDescription = description }) {
+            val pad = 6.dp.toPx()
+            val height = size.height - 2 * pad
+            repeat(5) {
+                val y = pad + height * it / 4
+                drawLine(W.face, Offset(pad, y), Offset(size.width - pad, y))
+            }
+            val positions = points.mapIndexed { i, (_, value) ->
+                val x = if (points.size == 1) size.width / 2 else pad + (size.width - 2 * pad) * i / points.lastIndex
+                val y = if (high == low) size.height / 2 else pad + height * (high - value) / (high - low)
+                Offset(x, y)
+            }
+            positions.zipWithNext { a, b -> drawLine(W.title, a, b, 2.dp.toPx()) }
+            positions.forEach { drawCircle(W.desktop, 4.dp.toPx(), it) }
+        }
+        if (high != low) Text(format(low), style = W.body, color = W.ink)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(points.first().first.formatDate(), style = W.body, color = W.ink)
+            if (points.size > 1) Text(points.last().first.formatDate(), style = W.body, color = W.ink)
         }
     }
 }
 
 private fun Long?.formatLoad(mode: LoadMode, unit: WeightUnit): String = when {
-    mode == LoadMode.BODYWEIGHT -> "вес тела"
+    mode == LoadMode.BODYWEIGHT -> "Вес тела"
     this == null -> "—"
     mode == LoadMode.ASSISTANCE -> "${formatWeight(unit)} помощи"
+    mode == LoadMode.DUMBBELL_PER_HAND -> "${formatWeight(unit)} на руку"
+    mode == LoadMode.BODYWEIGHT_ADDED -> "+${formatWeight(unit)}"
     else -> formatWeight(unit)
 }
-
-private fun Float.formatChartNumber(): String = BigDecimal.valueOf(toDouble())
-    .setScale(1, java.math.RoundingMode.HALF_UP)
-    .stripTrailingZeros()
-    .toPlainString()
-
-private fun Int.signed(): String = if (this > 0) "+$this" else toString()
 
 private fun Long.formatDate(): String = SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date(this))

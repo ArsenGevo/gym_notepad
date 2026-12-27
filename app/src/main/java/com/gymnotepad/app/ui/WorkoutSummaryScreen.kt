@@ -1,26 +1,14 @@
 package com.gymnotepad.app.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
+import com.gymnotepad.app.ui.components.*
+import com.gymnotepad.app.ui.theme.Win95 as W
 import com.gymnotepad.app.data.CompletedWorkout
 import com.gymnotepad.app.data.ExerciseRecommendation
 import com.gymnotepad.app.data.WeightUnit
@@ -28,7 +16,6 @@ import com.gymnotepad.app.domain.formatWeight
 import com.gymnotepad.app.domain.RecommendationAction
 import com.gymnotepad.app.domain.WorkoutOutcome
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WorkoutSummaryScreen(
     workout: CompletedWorkout?,
@@ -36,96 +23,65 @@ fun WorkoutSummaryScreen(
     weightUnit: WeightUnit,
     onDone: () -> Unit,
 ) {
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Итоги тренировки") }) },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (workout == null) {
-                item { Text("Сохраняем результаты и формируем рекомендации…") }
-            } else {
-                item {
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(16.dp)) {
-                            Text(workout.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                            Spacer(Modifier.height(4.dp))
-                            Text("Длительность: ${formatDuration(workout.completedAt - workout.startedAt)}")
-                            Text("Упражнений: ${workout.exercises.size}")
-                            Text("Выполнено подходов: ${workout.exercises.sumOf { exercise -> exercise.sets.count { it.completed } }}")
-                        }
+    LazyColumn(
+        Modifier.fillMaxSize().background(W.desktop).statusBarsPadding(),
+        contentPadding = PaddingValues(W.gap),
+        verticalArrangement = Arrangement.spacedBy(W.gap),
+    ) {
+        item {
+            Win95Window("Итоги тренировки") {
+                if (workout == null) Text("Сохраняем результаты…", color = W.ink, style = W.body)
+                else {
+                    Text(workout.name, style = W.heading, color = W.title)
+                    WorkoutTotals(workout)
+                    workout.exercises.filter { it.workoutNote.isNotBlank() }.forEach {
+                        WorkoutComment("${it.name} · ${it.workoutNote}")
                     }
                 }
-
-                item {
-                    Text(
-                        "Рекомендации на следующий раз",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
-
-                val workoutNotes = workout.exercises.filter { it.workoutNote.isNotBlank() }
-                if (workoutNotes.isNotEmpty()) {
-                    item {
-                        Card(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(16.dp)) {
-                                Text("Комментарии к тренировке", fontWeight = FontWeight.Bold)
-                                workoutNotes.forEach { exercise ->
-                                    Spacer(Modifier.height(6.dp))
-                                    Text(exercise.name, fontWeight = FontWeight.SemiBold)
-                                    Text(exercise.workoutNote)
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (recommendations.isEmpty()) {
-                    item { Text("Недостаточно данных для рекомендаций") }
-                } else {
-                    items(recommendations, key = { it.exerciseKey }) { item ->
-                        RecommendationCard(item, weightUnit)
-                    }
-                }
-            }
-
-            item {
-                Button(
-                    modifier = Modifier.fillMaxWidth(),
-                    onClick = onDone,
-                ) { Text("На главную") }
             }
         }
+        if (workout != null) {
+            item {
+                Text("На следующую тренировку", Modifier.padding(W.gap), color = W.paper, style = W.heading)
+                if (recommendations.isEmpty()) Text("Недостаточно данных для рекомендаций",
+                    Modifier.padding(W.gap), color = W.paper, style = W.body)
+            }
+            items(recommendations) { RecommendationCard(it, weightUnit) }
+        }
+        item { Win95Button("На рабочий стол", onDone, Modifier.fillMaxWidth()) }
     }
+}
+
+@Composable
+internal fun WorkoutTotals(workout: CompletedWorkout) {
+    val total = workout.exercises.sumOf { it.sets.size }
+    val done = workout.exercises.sumOf { exercise -> exercise.sets.count { it.completed } }
+    Text("${formatDuration(workout.completedAt - workout.startedAt)} · Упражнений ${workout.exercises.size}",
+        color = W.ink, style = W.bold)
+    Text("Подходы · $done из $total", color = W.ink, style = W.body)
+    if (total > 0) Win95ProgressBar(done, total)
 }
 
 @Composable
 private fun RecommendationCard(item: ExerciseRecommendation, weightUnit: WeightUnit) {
     val recommendation = item.recommendation
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(item.exerciseName, fontWeight = FontWeight.Bold)
-            Text(
-                recommendation.action.displayName(),
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            Text("Результат: ${recommendation.outcome.displayName()}")
-            Text(recommendation.reason)
-            recommendation.suggestedLoadGrams?.let { suggested ->
-                if (recommendation.action == RecommendationAction.INCREASE_LOAD) {
-                    Text("Следующая нагрузка: ${suggested.formatWeight(weightUnit)}", fontWeight = FontWeight.Bold)
+    Win95Window(item.exerciseName) {
+        Text(recommendation.action.displayName(), style = W.bold, color = W.title)
+        Text("Результат · ${recommendation.outcome.displayName()}", style = W.body, color = W.ink)
+        Text(recommendation.reason, style = W.body, color = W.ink)
+        if (recommendation.action == RecommendationAction.INCREASE_LOAD) {
+            recommendation.suggestedLoadGrams?.let {
+                Text("Следующая нагрузка · ${it.formatWeight(weightUnit)}", style = W.bold, color = W.ink)
+            }
+            if (item.platesPerSideGrams.isNotEmpty()) {
+                val plates = item.platesPerSideGrams.groupingBy { it }.eachCount().entries.joinToString(" + ") {
+                    (plate, count) -> "$count × ${plate.formatWeight(WeightUnit.KILOGRAMS)}"
                 }
+                Text("Блины на одну сторону · $plates", style = W.body, color = W.ink)
             }
-            if (recommendation.action == RecommendationAction.INCREASE_LOAD && item.platesPerSideGrams.isNotEmpty()) {
-                Text("Блины на одну сторону: ${item.platesPerSideGrams.groupingBy { it }.eachCount().entries.joinToString(" + ") { (plate, count) -> "$count × ${plate.formatWeight(WeightUnit.KILOGRAMS)}" }}")
-            }
-            if (recommendation.successStreak > 0) {
-                Text("Успешных тренировок подряд: ${recommendation.successStreak}")
-            }
+        }
+        if (recommendation.successStreak > 0) {
+            Text("Успешных тренировок подряд · ${recommendation.successStreak}", style = W.body, color = W.ink)
         }
     }
 }

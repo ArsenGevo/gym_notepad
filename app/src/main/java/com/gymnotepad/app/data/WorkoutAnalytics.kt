@@ -20,6 +20,10 @@ data class ExerciseProgressPoint(
     val repsAtLoad: Int,
 )
 
+// Filter before limiting the series so an intervening weight change cannot hide a comparison.
+fun ExerciseProgress.repetitionsAtCurrentLoad(): List<ExerciseProgressPoint> =
+    trend.filter { it.loadGrams == currentLoadGrams }.takeLast(8)
+
 class WorkoutAnalytics {
     fun calculate(historyNewestFirst: List<CompletedWorkout>): List<ExerciseProgress> {
         val occurrences = historyNewestFirst.flatMap { workout ->

@@ -1,5 +1,6 @@
 package com.gymnotepad.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -77,7 +78,6 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeightScreen(
     bodyWeight: List<BodyWeightMeasurement>,
@@ -91,116 +91,38 @@ fun WeightScreen(
     val parsedWeight = weightInput.toWeightGrams(weightUnit)
     val latestWeight = bodyWeight.firstOrNull()
 
-    if (showWeightDialog) {
-        AlertDialog(
-            onDismissRequest = { showWeightDialog = false },
-            title = { Text("Записать вес тела") },
-            text = {
-                OutlinedTextField(
-                    value = weightInput,
-                    onValueChange = { weightInput = it },
-                    label = { Text("Вес, ${weightUnit.symbol}") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    supportingText = { Text("Допустимый диапазон: 20–500 кг") },
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = parsedWeight in 20_000L..500_000L,
-                    onClick = {
-                        parsedWeight?.let(onSaveBodyWeight)
-                        showWeightDialog = false
-                    },
-                ) { Text("Сохранить") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showWeightDialog = false }) { Text("Отмена") }
-            },
-        )
-    }
-
-    weightToDelete?.let { measurementId ->
-        AlertDialog(
-            onDismissRequest = { weightToDelete = null },
-            title = { Text("Удалить измерение?") },
-            text = { Text("Последнее измерение веса будет удалено.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    onDeleteBodyWeight(measurementId)
-                    weightToDelete = null
-                }) { Text("Удалить") }
-            },
-            dismissButton = {
-                TextButton(onClick = { weightToDelete = null }) { Text("Отмена") }
-            },
-        )
-    }
-
-    Scaffold(
-        topBar = { TopAppBar(title = { Text("Вес тела") }) },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item {
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        Text("Вес тела", fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        if (latestWeight == null) {
-                            Text("Добавьте первое измерение")
-                        } else {
-                            Text(
-                                "${latestWeight.weightGrams.toWeightText(weightUnit)} ${weightUnit.symbol}",
-                                style = MaterialTheme.typography.headlineMedium,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text("Измерено ${latestWeight.measuredAt.toMeasurementDate()}")
-                            bodyWeight.getOrNull(1)?.let { previous ->
-                                val delta = latestWeight.weightGrams - previous.weightGrams
-                                Text("К предыдущему: ${delta.toSignedWeightText(weightUnit)} ${weightUnit.symbol}")
-                            }
-                            if (bodyWeight.size > 1) {
-                                Spacer(Modifier.height(12.dp))
-                                Text("Последние измерения", fontWeight = FontWeight.Bold)
-                                bodyWeight.take(5).forEach { measurement ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(measurement.measuredAt.toMeasurementDate())
-                                        Text("${measurement.weightGrams.toWeightText(weightUnit)} ${weightUnit.symbol}")
-                                    }
-                                }
-                            }
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Button(
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    weightInput = latestWeight?.weightGrams?.toWeightText(weightUnit).orEmpty()
-                                    showWeightDialog = true
-                                },
-                            ) { Text(if (latestWeight == null) "Добавить" else "Новое измерение") }
-                            if (latestWeight != null) {
-                                OutlinedButton(onClick = { weightToDelete = latestWeight.id }) {
-                                    Text("Удалить последнее")
-                                }
-                            }
-                        }
-                    }
-                }
+    BackHandler(showWeightDialog) { showWeightDialog = false }
+    CatalogWindow("Вес тела") {
+        if (showWeightDialog) {
+            Win95Field("Вес, ${weightUnit.symbol}", weightInput, { weightInput = it },
+                Modifier.fillMaxWidth(), KeyboardType.Decimal)
+            Text("Допустимый диапазон · 20–500 кг", style = W.body, color = W.ink)
+            Row(horizontalArrangement = Arrangement.spacedBy(W.gap)) {
+                Win95Button("Сохранить", {
+                    parsedWeight?.let(onSaveBodyWeight)
+                    showWeightDialog = false
+                }, Modifier.weight(1f), enabled = parsedWeight in 20_000L..500_000L)
+                Win95Button("Отмена", { showWeightDialog = false }, Modifier.weight(1f))
             }
+        } else {
+            Win95Button("Новое измерение", {
+                weightInput = latestWeight?.weightGrams?.toWeightText(weightUnit).orEmpty()
+                showWeightDialog = true
+            }, Modifier.fillMaxWidth())
         }
+        if (latestWeight == null) Text("Добавьте первое измерение", style = W.body, color = W.ink)
+        else {
+            WeightTrend(bodyWeight, weightUnit)
+            Win95Table(listOf("Дата", "Вес, ${weightUnit.symbol}"), bodyWeight.take(12).map {
+                listOf(it.measuredAt.toMeasurementDate(), it.weightGrams.toWeightText(weightUnit))
+            })
+            Win95Button("Удалить последнее…", { weightToDelete = latestWeight.id }, Modifier.fillMaxWidth())
+        }
+    }
+    bodyWeight.find { it.id == weightToDelete }?.let { record ->
+        Win95Dialog("Удалить измерение?",
+            "${record.measuredAt.toMeasurementDate()} · ${record.weightGrams.toWeightText(weightUnit)} ${weightUnit.symbol}",
+            "Удалить", { onDeleteBodyWeight(record.id); weightToDelete = null }, { weightToDelete = null })
     }
 }
 
@@ -669,9 +591,6 @@ private fun WorkoutNoteEditor(
         onClick = { onSave(exerciseId, note) },
     ) { Text("Сохранить комментарий") }
 }
-
-private fun Long.toSignedWeightText(unit: WeightUnit): String =
-    (if (this > 0) "+" else "") + toWeightText(unit)
 
 private fun Long.toMeasurementDate(): String =
     SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date(this))
