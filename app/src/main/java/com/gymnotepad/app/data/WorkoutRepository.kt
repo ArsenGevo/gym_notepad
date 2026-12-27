@@ -14,6 +14,8 @@ data class ExerciseDefinition(
     val barWeightGrams: Long?,
     val notes: String = "",
     val referenceUrl: String = "",
+    val archived: Boolean = false,
+    val used: Boolean = false,
 )
 
 data class WorkoutTemplate(
@@ -30,6 +32,7 @@ data class TemplateExercise(
     val workSetCount: Int,
     val repMin: Int,
     val repMax: Int,
+    val archived: Boolean = false,
 )
 
 data class ActiveWorkout(
@@ -93,6 +96,9 @@ interface WorkoutRepository {
     fun observeTemplates(): Flow<List<WorkoutTemplate>>
     fun observeBodyWeight(): Flow<List<BodyWeightMeasurement>>
     suspend fun ensureStarterData()
+    suspend fun editExercise(item: ExerciseDefinition)
+    suspend fun setArchived(id: String, archived: Boolean)
+    suspend fun replaceTemplateExercise(rowId: String, exerciseId: String)
     suspend fun createExercise(
         name: String,
         loadMode: LoadMode,

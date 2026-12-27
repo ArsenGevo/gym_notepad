@@ -57,6 +57,7 @@ data class ExerciseEntity(
     val notes: String,
     val referenceUrl: String,
     val createdAt: Long,
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
 )
 
 @Entity(
@@ -117,6 +118,7 @@ data class TemplateExerciseRow(
     val templateId: String,
     val exerciseId: String,
     val exerciseName: String,
+    val archived: Boolean,
     val loadMode: String,
     val sortOrder: Int,
     val workSetCount: Int,

@@ -9,6 +9,7 @@ ksp {
 }
 
 android {
+    sourceSets.getByName("androidTest").assets.srcDir("schemas")
     namespace = "com.gymnotepad.app"
     compileSdk = 37
 
@@ -72,6 +73,5 @@ dependencies {
     androidTestImplementation("androidx.compose.ui:ui-test-junit4")
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test:core-ktx:1.7.0")
-    androidTestImplementation("androidx.room:room-testing:2.8.5")
 }
 

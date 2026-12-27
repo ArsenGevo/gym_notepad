@@ -37,11 +37,14 @@ class RoomWorkoutRepository(
     override fun observeExercises(): Flow<List<ExerciseDefinition>> = combine(
         templateDao.observeExercises(),
         templateDao.observeLoadOptions(),
-    ) { exercises, options ->
+        templateDao.observeUsedIds(),
+    ) { exercises, options, usedIds ->
         exercises.map { exercise ->
             ExerciseDefinition(
                 id = exercise.id,
                 name = exercise.name,
+                archived = exercise.archived,
+                used = exercise.id in usedIds,
                 loadMode = LoadMode.valueOf(exercise.loadMode),
                 progressionType = LoadProgressionType.valueOf(exercise.progressionType),
                 availableLoadsGrams = options.filter { it.exerciseId == exercise.id }.map { it.loadGrams },
@@ -140,6 +143,31 @@ class RoomWorkoutRepository(
         }
     }
 
+    override suspend fun setArchived(id: String, archived: Boolean) = templateDao.setArchived(id, archived)
+
+    override suspend fun editExercise(item: ExerciseDefinition) {
+        database.withTransaction {
+            val current = templateDao.getExercise(item.id) ?: return@withTransaction
+            if (item.name.isBlank() || (current.loadMode != item.loadMode.name && templateDao.isUsed(item.id))) {
+                return@withTransaction
+            }
+            templateDao.updateExercise(current.copy(
+                name = item.name.trim(), loadMode = item.loadMode.name,
+                notes = item.notes.trim(), referenceUrl = item.referenceUrl.trim(),
+            ))
+            updateExerciseLoadConfiguration(item.id, item.progressionType, item.availableLoadsGrams, item.barWeightGrams)
+        }
+    }
+
+    override suspend fun replaceTemplateExercise(rowId: String, exerciseId: String) {
+        database.withTransaction {
+            val row = templateDao.getTemplateExercise(rowId) ?: return@withTransaction
+            if (templateDao.getExercise(exerciseId)?.archived != false) return@withTransaction
+            if (templateDao.getTemplateExerciseRows(row.templateId).any { it.exerciseId == exerciseId }) return@withTransaction
+            templateDao.updateTemplateExercise(row.copy(exerciseId = exerciseId))
+        }
+    }
+
     override suspend fun createExercise(
         name: String,
         loadMode: LoadMode,
@@ -216,19 +244,23 @@ class RoomWorkoutRepository(
     }
 
     override suspend fun addExerciseToTemplate(templateId: String, exerciseId: String) {
-        templateDao.insertTemplateExercises(
-            listOf(
-                TemplateExerciseEntity(
-                    id = UUID.randomUUID().toString(),
-                    templateId = templateId,
-                    exerciseId = exerciseId,
-                    sortOrder = templateDao.nextSortOrder(templateId),
-                    workSetCount = 3,
-                    repMin = 8,
-                    repMax = 12,
+        database.withTransaction {
+            if (templateDao.getExercise(exerciseId)?.archived != false) return@withTransaction
+            if (templateDao.getTemplateExerciseRows(templateId).any { it.exerciseId == exerciseId }) return@withTransaction
+            templateDao.insertTemplateExercises(
+                listOf(
+                    TemplateExerciseEntity(
+                        id = UUID.randomUUID().toString(),
+                        templateId = templateId,
+                        exerciseId = exerciseId,
+                        sortOrder = templateDao.nextSortOrder(templateId),
+                        workSetCount = 3,
+                        repMin = 8,
+                        repMax = 12,
+                    ),
                 ),
-            ),
-        )
+            )
+        }
     }
 
     override suspend fun updateTemplateExercise(
@@ -264,7 +296,7 @@ class RoomWorkoutRepository(
     override suspend fun addExerciseToActiveWorkout(sessionId: String, exerciseId: String) {
         database.withTransaction {
             val activeSession = dao.getActiveSession()?.takeIf { it.id == sessionId } ?: return@withTransaction
-            val definition = templateDao.getExercise(exerciseId) ?: return@withTransaction
+            val definition = templateDao.getExercise(exerciseId)?.takeUnless { it.archived } ?: return@withTransaction
             val sessionExerciseId = UUID.randomUUID().toString()
             dao.insertExercises(
                 listOf(
@@ -292,7 +324,7 @@ class RoomWorkoutRepository(
         database.withTransaction {
             val current = dao.getSessionExercise(sessionExerciseId) ?: return@withTransaction
             val activeSession = dao.getActiveSession()?.takeIf { it.id == current.sessionId } ?: return@withTransaction
-            val definition = templateDao.getExercise(exerciseId) ?: return@withTransaction
+            val definition = templateDao.getExercise(exerciseId)?.takeUnless { it.archived } ?: return@withTransaction
             dao.updateSessionExercise(
                 current.copy(
                     exerciseDefinitionId = definition.id,
@@ -634,6 +666,7 @@ private fun TemplateExerciseRow.toDomain(): TemplateExercise = TemplateExercise(
     id = templateExerciseId,
     exerciseId = exerciseId,
     exerciseName = exerciseName,
+    archived = archived,
     loadMode = LoadMode.valueOf(loadMode),
     workSetCount = workSetCount,
     repMin = repMin,

@@ -33,7 +33,7 @@ import kotlinx.coroutines.delay
 
 private fun shortcuts(active: Boolean) = listOf(
     if (active) AppRoute.ActiveWorkout else AppRoute.StartWorkout,
-    AppRoute.Templates, AppRoute.History, AppRoute.Weight, AppRoute.Settings,
+    AppRoute.Catalog, AppRoute.Templates, AppRoute.History, AppRoute.Weight, AppRoute.Settings,
 )
 
 @Composable
@@ -58,6 +58,14 @@ private fun PixelIcon(route: AppRoute, modifier: Modifier) {
             AppRoute.ActiveWorkout -> {
                 tile(0,6,16,4,W.face)
                 for (x in listOf(2,10)) tile(x,2,4,12,W.shadow)
+            }
+            AppRoute.Catalog -> {
+                tile(1, 1, 13, 14, W.paper)
+                tile(3, 0, 9, 4, W.face)
+                for (y in listOf(6, 9, 12)) {
+                    rect(3, y, 2, 1, W.title)
+                    rect(6, y, 6, 1, W.ink)
+                }
             }
             AppRoute.Templates -> {
                 tile(0,2,8,6,Color.Yellow)
@@ -99,7 +107,8 @@ fun Desktop95(active: ActiveWorkout?, last: CompletedWorkout?, wallpaper: Wallpa
                     line.forEach { route ->
                         Column(Modifier.weight(1f).clickable(role = Role.Button) { navigate(route) }.padding(vertical = 10.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
-                            SportShortcut(sheet, route)
+                            if (route == AppRoute.Catalog) PixelIcon(route, Modifier.size(52.dp))
+                            else SportShortcut(sheet, route)
                             Spacer(Modifier.height(6.dp))
                             Text(route.label, color = W.paper, style = W.body, textAlign = TextAlign.Center)
                         }

@@ -28,7 +28,7 @@ class BackupRepository(
             JSONObject()
                 .put("format", "gym-notepad-backup")
                 .put("formatVersion", 1)
-                .put("databaseVersion", 5)
+                .put("databaseVersion", 6)
                 .put("exportedAt", System.currentTimeMillis())
                 .put("settings", settingsRepository.settings.value.toJson())
                 .put("tables", JSONObject().also { tables ->
@@ -47,7 +47,7 @@ class BackupRepository(
         val root = JSONObject(text)
         require(root.optString("format") == "gym-notepad-backup") { "Неверный формат файла" }
         require(root.optInt("formatVersion") == 1) { "Неподдерживаемая версия резервной копии" }
-        require(root.optInt("databaseVersion") in 4..5) { "Несовместимая версия базы данных" }
+        require(root.optInt("databaseVersion") in 4..6) { "Несовместимая версия базы данных" }
         val tables = root.getJSONObject("tables")
         insertOrder.forEach { require(tables.has(it)) { "В копии отсутствует таблица $it" } }
 
@@ -58,6 +58,19 @@ class BackupRepository(
                 val rows = tables.getJSONArray(table)
                 repeat(rows.length()) { index ->
                     val values = rows.getJSONObject(index).toContentValues()
+                    if (root.getInt("databaseVersion") == 4) {
+                        when (table) {
+                            "workout_sessions" -> values.put("lastActivityAt", values.getAsLong("startedAt"))
+                            "exercises", "session_exercises" -> {
+                                values.put("referenceUrl", "")
+                                if (table == "exercises") values.put("notes", "")
+                                else {
+                                    values.put("instructions", "")
+                                    values.put("workoutNote", "")
+                                }
+                            }
+                        }
+                    }
                     check(db.insert(table, 0, values) != -1L) { "Не удалось восстановить $table" }
                 }
             }

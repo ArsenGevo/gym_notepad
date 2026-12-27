@@ -2,6 +2,8 @@ package com.gymnotepad.app.data
 
 import android.content.Context
 import android.net.Uri
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONObject
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -239,6 +241,127 @@ class RoomWorkoutRepositoryTest {
         assertEquals(WeightUnit.POUNDS, settings.settings.value.weightUnit)
         assertEquals(120, settings.settings.value.restSeconds)
         assertEquals(1, repository.observeTemplates().first { it.isNotEmpty() }.size)
+        file.delete()
+    }
+
+    @Test
+    fun migrationKeepsExistingExercisesActive() {
+        val file = "catalog-migration.db"
+        val assets = InstrumentationRegistry.getInstrumentation().context.assets
+        val entities = assets.open("${GymDatabase::class.java.name}/5.json").bufferedReader().use {
+            JSONObject(it.readText()).getJSONObject("database").getJSONArray("entities")
+        }
+        context.deleteDatabase(file)
+        try {
+            context.openOrCreateDatabase(file, Context.MODE_PRIVATE, null).use { db ->
+                repeat(entities.length()) { i ->
+                    val entity = entities.getJSONObject(i)
+                    fun create(definition: JSONObject) {
+                        db.execSQL(definition.getString("createSql")
+                            .replace("\${TABLE_NAME}", entity.getString("tableName")))
+                    }
+                    create(entity)
+                    entity.optJSONArray("indices")?.let { indices ->
+                        repeat(indices.length()) { create(indices.getJSONObject(it)) }
+                    }
+                }
+                db.execSQL("""INSERT INTO exercises (id,name,loadMode,notes,referenceUrl,createdAt)
+                    VALUES ('x','Тяга','MACHINE','Памятка','',42)""")
+                db.version = 5
+            }
+            val room = Room.databaseBuilder(context, GymDatabase::class.java, file)
+                .addMigrations(GymDatabase.MIGRATION_5_6).build()
+            try {
+                val db = room.openHelper.writableDatabase
+                assertEquals(6, db.version)
+                db.query("SELECT name,notes,archived FROM exercises WHERE id='x'").use {
+                    check(it.moveToFirst())
+                    assertEquals("Тяга", it.getString(0))
+                    assertEquals("Памятка", it.getString(1))
+                    assertEquals(0, it.getInt(2))
+                }
+            } finally {
+                room.close()
+            }
+        } finally {
+            context.deleteDatabase(file)
+        }
+    }
+
+    @Test
+    fun archivePreservesSessionAndReplacementKeepsPrescription() = runBlocking {
+        repository.ensureStarterData()
+        val template = repository.observeTemplates().first().single()
+        val row = template.exercises.single()
+        val items = repository.observeExercises().first()
+        val item = items.single { it.id == row.exerciseId }
+        val other = items.first { it.id != item.id }
+        val session = repository.startWorkoutFromTemplate(template.id)
+        val set = repository.observeActiveWorkout().filterNotNull().first().exercises.single().sets.first()
+        repository.saveSet(SetInput(set.id, 12000, 10, EffortMark.RIR_1))
+        repository.editExercise(item.copy(name = "Новое название"))
+        repository.editExercise(item.copy(loadMode = LoadMode.MACHINE))
+        repository.setArchived(item.id, true)
+        repository.addExerciseToActiveWorkout(session, item.id)
+        assertEquals(item.name, repository.observeActiveWorkout().filterNotNull().first().exercises.single().name)
+        repository.completeWorkout(session)
+        val historical = repository.observeHistory().first().single().exercises.single()
+        assertEquals(item.name, historical.name)
+        assertEquals(item.id, historical.definitionId)
+        assertEquals(12000L, historical.sets.first().loadGrams)
+        assertEquals(10, historical.sets.first().reps)
+        val archived = repository.observeExercises().first().single { it.id == item.id }
+        assertEquals(true, archived.used)
+        assertEquals(item.loadMode, archived.loadMode)
+        val linked = repository.observeTemplates().first().single().exercises.single()
+        assertEquals("Новое название", linked.exerciseName)
+        assertEquals(true, linked.archived)
+        repository.updateTemplateExercise(row.id, 4, 6, 9)
+        repository.replaceTemplateExercise(row.id, other.id)
+        repository.ensureStarterData()
+        val replacement = repository.observeTemplates().first().single().exercises.single()
+        assertEquals(other.id, replacement.exerciseId)
+        assertEquals(listOf(4, 6, 9), listOf(replacement.workSetCount, replacement.repMin, replacement.repMax))
+        repository.addExerciseToTemplate(template.id, item.id)
+        assertEquals(1, repository.observeTemplates().first().single().exercises.size)
+        repository.setArchived(item.id, false)
+        repository.addExerciseToTemplate(template.id, item.id)
+        assertEquals(2, repository.observeTemplates().first().single().exercises.size)
+    }
+
+    @Test
+    fun importSupportsV4V5AndArchiveInV6() = runBlocking<Unit> {
+        val backup = BackupRepository(context, database, UserSettingsRepository(context))
+        repository.ensureStarterData()
+        val template = repository.observeTemplates().first().single()
+        val id = template.exercises.single().exerciseId
+        repository.startWorkoutFromTemplate(template.id)
+        repository.setArchived(id, true)
+        val file = File(context.cacheDir, "catalog-backup.json")
+        val uri = Uri.fromFile(file)
+        backup.exportTo(uri)
+        val root = JSONObject(file.readText())
+        val tables = root.getJSONObject("tables")
+        fun drop(table: String, vararg fields: String) {
+            val rows = tables.getJSONArray(table)
+            repeat(rows.length()) { index -> fields.forEach { rows.getJSONObject(index).remove(it) } }
+        }
+        for (version in 6 downTo 4) {
+            if (version == 5) drop("exercises", "archived")
+            if (version == 4) {
+                drop("workout_sessions", "lastActivityAt")
+                drop("exercises", "notes", "referenceUrl")
+                drop("session_exercises", "instructions", "referenceUrl", "workoutNote")
+                drop("workout_sets", "previousLoadGrams", "previousReps")
+            }
+            file.writeText(root.put("databaseVersion", version).toString())
+            repository.setArchived(id, version != 6)
+            backup.importFrom(uri)
+            assertEquals(version == 6, repository.observeExercises().first().single { it.id == id }.archived)
+            val session = repository.observeActiveWorkout().filterNotNull().first()
+            assertEquals(id, session.exercises.single().definitionId)
+            if (version == 4) assertEquals(session.startedAt, session.lastActivityAt)
+        }
         file.delete()
     }
 }

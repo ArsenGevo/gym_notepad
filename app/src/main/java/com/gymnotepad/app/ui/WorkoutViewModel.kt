@@ -82,6 +82,18 @@ class WorkoutViewModel(
         viewModelScope.launch { repository.createTemplate(name) }
     }
 
+    fun editExercise(item: ExerciseDefinition) {
+        viewModelScope.launch { repository.editExercise(item) }
+    }
+
+    fun setArchived(id: String, archived: Boolean) {
+        viewModelScope.launch { repository.setArchived(id, archived) }
+    }
+
+    fun replaceTemplateExercise(rowId: String, exerciseId: String) {
+        viewModelScope.launch { repository.replaceTemplateExercise(rowId, exerciseId) }
+    }
+
     fun createExercise(
         name: String,
         loadMode: LoadMode,
@@ -98,28 +110,8 @@ class WorkoutViewModel(
         }
     }
 
-    fun updateExerciseNotes(exerciseId: String, notes: String, referenceUrl: String) {
-        viewModelScope.launch { repository.updateExerciseNotes(exerciseId, notes, referenceUrl) }
-    }
-
     fun addExerciseToTemplate(templateId: String, exerciseId: String) {
         viewModelScope.launch { repository.addExerciseToTemplate(templateId, exerciseId) }
-    }
-
-    fun updateExerciseLoadConfiguration(
-        exerciseId: String,
-        progressionType: LoadProgressionType,
-        availableLoadsGrams: List<Long>,
-        barWeightGrams: Long?,
-    ) {
-        viewModelScope.launch {
-            repository.updateExerciseLoadConfiguration(
-                exerciseId,
-                progressionType,
-                availableLoadsGrams,
-                barWeightGrams,
-            )
-        }
     }
 
     fun updateTemplateExercise(

@@ -236,7 +236,9 @@ fun StartWorkoutScreen(
                     val template = templates[index]
                     StartOptionCard(
                         title = template.name,
-                        description = "Упражнений: ${template.exercises.size}",
+                        description = if (template.exercises.any { it.archived })
+                            "Есть архивные упражнения. Для замены откройте «Шаблоны»."
+                        else "Упражнений: ${template.exercises.size}",
                         onClick = { onStartTemplate(template.id) },
                     )
                 }
@@ -333,11 +335,11 @@ fun ActiveWorkoutScreen(
             },
             title = { Text(if (exerciseToReplace == null) "Добавить упражнение" else "Заменить упражнение") },
             text = {
-                if (exercises.isEmpty()) {
+                if (exercises.none { !it.archived }) {
                     Text("Каталог упражнений пуст")
                 } else {
                     LazyColumn(modifier = Modifier.heightIn(max = 400.dp)) {
-                        items(exercises, key = { it.id }) { exercise ->
+                        items(exercises.filterNot { it.archived }, key = { it.id }) { exercise ->
                             TextButton(
                                 modifier = Modifier.fillMaxWidth(),
                                 onClick = {

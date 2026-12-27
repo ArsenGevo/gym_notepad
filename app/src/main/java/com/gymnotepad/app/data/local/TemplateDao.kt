@@ -9,6 +9,15 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface TemplateDao {
+    @Query("SELECT DISTINCT exerciseDefinitionId FROM session_exercises WHERE exerciseDefinitionId IS NOT NULL")
+    fun observeUsedIds(): Flow<List<String>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM session_exercises WHERE exerciseDefinitionId = :id)")
+    suspend fun isUsed(id: String): Boolean
+
+    @Query("UPDATE exercises SET archived = :archived WHERE id = :id")
+    suspend fun setArchived(id: String, archived: Boolean)
+
     @Query("SELECT * FROM exercises ORDER BY name COLLATE NOCASE")
     fun observeExercises(): Flow<List<ExerciseEntity>>
 
@@ -21,7 +30,7 @@ interface TemplateDao {
     @Query(
         """
         SELECT te.id AS templateExerciseId, te.templateId, te.exerciseId,
-               e.name AS exerciseName, e.loadMode, te.sortOrder,
+               e.name AS exerciseName, e.archived, e.loadMode, te.sortOrder,
                te.workSetCount, te.repMin, te.repMax, e.notes, e.referenceUrl
         FROM template_exercises te
         JOIN exercises e ON e.id = te.exerciseId
@@ -36,7 +45,7 @@ interface TemplateDao {
     @Query(
         """
         SELECT te.id AS templateExerciseId, te.templateId, te.exerciseId,
-               e.name AS exerciseName, e.loadMode, te.sortOrder,
+               e.name AS exerciseName, e.archived, e.loadMode, te.sortOrder,
                te.workSetCount, te.repMin, te.repMax, e.notes, e.referenceUrl
         FROM template_exercises te
         JOIN exercises e ON e.id = te.exerciseId

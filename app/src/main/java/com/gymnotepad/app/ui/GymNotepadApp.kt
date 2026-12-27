@@ -172,13 +172,16 @@ fun GymNotepadApp(viewModel: WorkoutViewModel) {
                     bodyWeight = bodyWeight,
                     weightUnit = settings.weightUnit,
                 )
+                AppRoute.Catalog.route -> CatalogScreen(
+                    exercises, viewModel::createExercise, viewModel::editExercise, viewModel::setArchived,
+                )
                 AppRoute.Templates.route -> TemplatesScreen(
                     templates = templates,
                     exercises = exercises,
                     onCreateTemplate = viewModel::createTemplate,
-                    onCreateExercise = viewModel::createExercise,
-                    onUpdateLoadConfiguration = viewModel::updateExerciseLoadConfiguration,
-                    onUpdateExerciseNotes = viewModel::updateExerciseNotes,
+                    onRestore = { viewModel.setArchived(it, false) },
+                    onReplace = viewModel::replaceTemplateExercise,
+                    onCatalog = { navigate(AppRoute.Catalog) },
                     onAddExercise = viewModel::addExerciseToTemplate,
                     onUpdatePrescription = viewModel::updateTemplateExercise,
                 )
