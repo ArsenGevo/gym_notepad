@@ -1,6 +1,7 @@
 package com.gymnotepad.app.data
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.net.Uri
 import androidx.test.platform.app.InstrumentationRegistry
 import org.json.JSONObject
@@ -30,7 +31,10 @@ class RoomWorkoutRepositoryTest {
 
     @Before
     fun setUp() {
-        context = ApplicationProvider.getApplicationContext()
+        context = object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun getSharedPreferences(name: String, mode: Int) =
+                super.getSharedPreferences("room-test-$name", mode)
+        }
         database = Room.inMemoryDatabaseBuilder(context, GymDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -40,6 +44,7 @@ class RoomWorkoutRepositoryTest {
     @After
     fun tearDown() {
         database.close()
+        context.deleteSharedPreferences("room-test-user-settings")
     }
 
     @Test
@@ -87,6 +92,54 @@ class RoomWorkoutRepositoryTest {
         assertEquals(EffortMark.UNKNOWN, repeatedSet.effort)
         assertEquals(32_000L, repeatedSet.previousLoadGrams)
         assertEquals(10, repeatedSet.previousReps)
+    }
+
+    @Test
+    fun repeatedWorkoutSurvivesDatabaseReopenAndBackupRestore() = runBlocking<Unit> {
+        val name = "acceptance-${java.util.UUID.randomUUID()}.db"
+        val file = File(context.cacheDir, "$name.json")
+        val uri = Uri.fromFile(file)
+        val settings = UserSettingsRepository(context)
+        fun open() = Room.databaseBuilder(context, GymDatabase::class.java, name).build()
+        var db = open()
+        try {
+            val first = RoomWorkoutRepository(db)
+            first.ensureStarterData()
+            val template = first.observeTemplates().first().single()
+            val id = first.startWorkoutFromTemplate(template.id)
+            val exercise = first.observeActiveWorkout().first()!!.exercises.single()
+            first.updateWorkoutNote(exercise.id, "Только в истории")
+            exercise.sets.forEachIndexed { index, set ->
+                first.saveSet(SetInput(set.id, 22000L, 10 - index, EffortMark.RIR_1))
+            }
+            first.completeWorkout(id)
+            first.setArchived(template.exercises.single().exerciseId, true)
+            val repeated = first.startWorkoutFromPrevious(id)
+            val copy = first.observeActiveWorkout().first()!!.exercises.single()
+            assertEquals("", copy.workoutNote)
+            assertEquals(listOf(10, 9, 8), copy.sets.map { it.previousReps })
+            check(copy.sets.all { !it.completed && it.reps == null && it.previousLoadGrams == 22000L })
+            first.saveSet(SetInput(copy.sets.first().id, 24000L, 11, EffortMark.RIR_2_PLUS))
+            val expected = first.observeActiveWorkout().first()!!
+            val history = first.observeHistory().first()
+            assertEquals("Только в истории", history.single().exercises.single().workoutNote)
+            db.close()
+            db = open()
+            val reopened = RoomWorkoutRepository(db)
+            assertEquals(expected, reopened.observeActiveWorkout().first())
+            val backup = BackupRepository(context, db, settings)
+            backup.exportTo(uri)
+            reopened.cancelWorkout(repeated)
+            assertNull(reopened.observeActiveWorkout().first())
+            backup.importFrom(uri)
+            assertEquals(expected, reopened.observeActiveWorkout().first())
+            assertEquals(history, reopened.observeHistory().first())
+            check(reopened.observeTemplates().first().single().exercises.single().archived)
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+            file.delete()
+        }
     }
 
     @Test

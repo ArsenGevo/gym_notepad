@@ -1,6 +1,7 @@
 package com.gymnotepad.app.data
 
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
@@ -46,12 +47,12 @@ class UserSettingsRepository(context: Context) {
     )
 
     private fun update(value: UserSettings) {
-        preferences.edit()
-            .putString("weight-unit", value.weightUnit.name)
-            .putString("wallpaper", value.wallpaper.name)
-            .putInt("rest-seconds", value.restSeconds)
-            .putBoolean("auto-rest", value.autoStartRestTimer)
-            .apply()
+        preferences.edit {
+            putString("weight-unit", value.weightUnit.name)
+            putString("wallpaper", value.wallpaper.name)
+            putInt("rest-seconds", value.restSeconds)
+            putBoolean("auto-rest", value.autoStartRestTimer)
+        }
         mutableSettings.value = value
     }
 }

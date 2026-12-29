@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
 import com.gymnotepad.app.ui.theme.Win95 as W
 
 internal fun Modifier.bevel(inset: Boolean = false, focus: Boolean = false) = drawBehind {
@@ -67,7 +68,7 @@ fun Win95Button(
             .bevel(pressed, focused).padding(W.gap),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, Modifier.offset(y = if (pressed) 1.dp else 0.dp)
+        Text(label, Modifier.offset { IntOffset(0, if (pressed) 1.dp.roundToPx() else 0) }
             .clearAndSetSemantics { contentDescription = description },
             color = if (enabled) W.ink else Color.DarkGray, style = W.bold, textAlign = TextAlign.Center)
     }

@@ -28,7 +28,7 @@ import com.gymnotepad.app.ui.components.*
 import com.gymnotepad.app.ui.theme.Win95 as W
 import java.text.SimpleDateFormat
 import java.util.Date
-import java.util.Locale
+import androidx.compose.ui.platform.LocalConfiguration
 import kotlinx.coroutines.delay
 
 private fun shortcuts(active: Boolean) = listOf(
@@ -182,6 +182,8 @@ private fun TaskClock() {
             now = System.currentTimeMillis()
         }
     }
-    Text(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(now)),
+    val locale = LocalConfiguration.current.locales[0]
+    val clock = remember(locale) { SimpleDateFormat("HH:mm", locale) }
+    Text(clock.format(Date(now)),
         Modifier.bevel(true).padding(6.dp), style = W.body, color = W.ink)
 }
