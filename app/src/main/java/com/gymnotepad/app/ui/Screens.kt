@@ -1,22 +1,20 @@
 package com.gymnotepad.app.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -115,8 +113,7 @@ fun StartWorkoutScreen(
     onStartPrevious: () -> Unit,
     onStartEmpty: () -> Unit,
 ) {
-    CatalogWindow("Начать тренировку") {
-        Win95Button("Назад", onBack, Modifier.fillMaxWidth())
+    CatalogWindow("Начать тренировку", onClose = onBack) {
         Win95Window("Из шаблона") {
             if (templates.isEmpty()) Text("Шаблоны загружаются…", style = W.body, color = W.ink)
             templates.forEach { template ->
@@ -216,10 +213,14 @@ fun ActiveWorkoutScreen(
             { showFinishWarning = false }, cancelLabel = "Продолжить тренировку")
     }
 
-    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
+    val all = workout.exercises.flatMap { it.sets }
+    val nextSet = all.firstOrNull { !it.completed }?.id
     var selectedSet by rememberSaveable { mutableStateOf<String?>(null) }
-    var listOpen by rememberSaveable { mutableStateOf(false) }
-    var tools by rememberSaveable { mutableStateOf(false) }
+    var tools by rememberSaveable { mutableStateOf<String?>(null) }
+    val haptic = LocalHapticFeedback.current
+    LaunchedEffect(all.map { it.id }) {
+        if (all.none { it.id == selectedSet }) selectedSet = null
+    }
     var removingSet by rememberSaveable { mutableStateOf<String?>(null) }
     removingSet?.let { id ->
         Win95Dialog("Удалить последний подход?", "Последний подход и его данные будут удалены.", "Удалить", {
@@ -228,33 +229,6 @@ fun ActiveWorkoutScreen(
         }, { removingSet = null })
     }
     var timer by rememberSaveable { mutableStateOf(false) }
-    val drafts = rememberSaveableStateHolder()
-    val exercise = workout.exercises.find { it.id == selectedId }
-        ?: workout.exercises.firstOrNull { e -> e.sets.any { !it.completed } }
-        ?: workout.exercises.firstOrNull()
-    val index = workout.exercises.indexOf(exercise)
-    val haptic = LocalHapticFeedback.current
-    val all = workout.exercises.flatMap { it.sets }
-    val set = exercise?.sets?.let { rows ->
-        rows.find { it.id == selectedSet } ?: rows.find { !it.completed } ?: rows.lastOrNull()
-    }
-    if (listOpen) {
-        Dialog(onDismissRequest = { listOpen = false }) {
-            Win95Window("Упражнения", Modifier.verticalScroll(rememberScrollState())) {
-                workout.exercises.forEachIndexed { i, item ->
-                    Win95Button("${i+1}. ${item.name} · ${item.sets.count { it.completed }}/${item.sets.size}", {
-                        selectedId = item.id
-                        selectedSet = null
-                        listOpen = false
-                    }, Modifier.fillMaxWidth())
-                }
-                Win95Button("+ Упражнение", {
-                    listOpen = false
-                    showExercisePicker = true
-                }, Modifier.fillMaxWidth())
-            }
-        }
-    }
     if (timer) {
         Dialog(onDismissRequest = { timer = false }) {
             Win95Window("Таймер отдыха", Modifier.verticalScroll(rememberScrollState())) {
@@ -286,11 +260,11 @@ fun ActiveWorkoutScreen(
             }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize().background(W.face).statusBarsPadding().padding(5.dp)) {
-        val editorLimit = (maxHeight * 0.60f).coerceAtMost(320.dp)
+    BoxWithConstraints(Modifier.fillMaxSize().background(W.desktop).statusBarsPadding().padding(5.dp)) {
+        val compact = maxHeight < 280.dp
         Column(Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(Modifier.fillMaxWidth().background(W.title).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!compact) Row(Modifier.fillMaxWidth().background(W.title).padding(3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(workout.name, Modifier.weight(1f).padding(4.dp), color = W.paper, style = W.heading,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Win95Button("Завершить", {
@@ -298,115 +272,231 @@ fun ActiveWorkoutScreen(
                     else onFinish(workout.id)
                 })
             }
-            Row {
-                Win95Button("Упражнения", { listOpen = true }, Modifier.weight(1f))
-                Win95Button("Отдых " + formatRestDuration(restSecondsRemaining), { timer = true }, Modifier.weight(1f))
+            Row(Modifier.fillMaxWidth().background(W.face).bevel().padding(3.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                val completed = all.size - incompleteSetCount
+                Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                    Text("$completed из ${all.size} подходов", style = W.bold, color = W.ink)
+                    Win95ProgressBar(completed, all.size)
+                }
+                Win95Button("Отдых " + formatRestDuration(restSecondsRemaining), { timer = true })
             }
-            if (restTimerRunning) Win95ProgressBar(restSecondsRemaining, restDurationSeconds)
-            if (exercise == null) {
-                Win95Button("+ Добавить упражнение", { showExercisePicker = true }, Modifier.fillMaxWidth())
-                return@Column
-            }
-            key(exercise.id, exercise.definitionId) {
-                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("${index+1}. ${exercise.name}", Modifier.weight(1f), style = W.heading, color = W.ink)
-                        Win95Button("…", { tools = !tools }, description = "Управление упражнением")
-                    }
-                    if (tools) {
-                        Row {
-                            Win95Button("↑", { onMoveExercise(exercise.id, -1) }, enabled = index > 0, description = "Выше")
-                            Win95Button("↓", { onMoveExercise(exercise.id, 1) },
-                                enabled = index < workout.exercises.lastIndex, description = "Ниже")
-                            Win95Button("Заменить", { exerciseToReplace = exercise.id }, Modifier.weight(1f))
-                            Win95Button("Удалить", { exerciseToRemove = exercise.id }, Modifier.weight(1f))
-                        }
-                        Row {
-                            Win95Button("+ Подход", { onAddSet(exercise.id) }, Modifier.weight(1f))
-                            Win95Button("− Последний", {
-                                removingSet = exercise.id
-                            }, Modifier.weight(1f),
-                                enabled = exercise.sets.size > 1)
-                        }
-                        Win95Button("+ Упражнение", { showExercisePicker = true }, Modifier.fillMaxWidth())
-                    }
-                    Text("Цель: ${exercise.repMin}–${exercise.repMax} · ${exercise.loadMode.loadHint()}",
-                        style = W.body, color = W.ink)
-                    if (exercise.instructions.isNotBlank()) {
-                        Text(exercise.instructions, Modifier.fillMaxWidth().background(W.note).padding(6.dp),
-                            style = W.body, color = W.ink)
-                    }
-                    if (exercise.referenceUrl.startsWith("https://", true) || exercise.referenceUrl.startsWith("http://", true)) {
-                        val handler = LocalUriHandler.current
-                        Win95Button("Открыть пример", { runCatching { handler.openUri(exercise.referenceUrl) } })
-                    }
-                    val bodyOnly = exercise.loadMode == LoadMode.BODYWEIGHT
-                    Win95Table(
-                        listOf("№", "Ранее") + (if (bodyOnly) emptyList() else listOf(weightUnit.symbol)) + "Повт.",
-                        exercise.sets.map { row ->
-                            val previous = listOfNotNull(row.previousLoadGrams?.toWeightText(weightUnit),
-                                row.previousReps?.toString()).joinToString(" × ").ifEmpty { "—" }
-                            listOf("${row.order+1}" + if (row.completed) " ✓" else "", previous) +
-                                (if (bodyOnly) emptyList() else listOf(row.loadGrams?.toWeightText(weightUnit) ?: "—")) +
-                                (row.reps?.toString() ?: "—")
-                        }, exercise.sets.indexOf(set),
-                    ) { selectedSet = exercise.sets[it].id }
-                    var noteOpen by rememberSaveable { mutableStateOf(false) }
-                    Win95Button(if (exercise.workoutNote.isBlank()) "Комментарий…" else "Комментарий ✓",
-                        { noteOpen = !noteOpen }, Modifier.fillMaxWidth())
-                    if (noteOpen) {
-                        Win95Modal("Комментарий", { noteOpen = false }) {
-                            WorkoutNoteEditor(exercise.id, exercise.workoutNote) { id, note ->
-                                onUpdateWorkoutNote(id, note)
-                                noteOpen = false
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                workout.exercises.forEachIndexed { index, exercise ->
+                    key(exercise.id, exercise.definitionId) {
+                        val rows = exercise.sets
+                        val set = rows.find { it.id == selectedSet }
+                        val done = rows.count { it.completed }
+                        val expanded = tools == exercise.id
+                        Column(Modifier.fillMaxWidth().background(W.face).bevel().padding(4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(Modifier.weight(1f).heightIn(min = W.touch),
+                                    verticalAlignment = Alignment.CenterVertically) {
+                                    ExerciseIcon(exercise.name, exercise.loadMode, 42.dp)
+                                    Text(exercise.name, Modifier.weight(1f).padding(horizontal = 4.dp),
+                                        style = W.bold, color = W.ink)
+                                    val complete = done == rows.size && done > 0
+                                    Text((if (complete) "✓ " else "") + "$done/${rows.size}",
+                                        style = W.bold, color = if (complete) W.success else W.ink)
+                                }
+                                Win95Button(if (expanded) "×" else "…",
+                                    { tools = if (expanded) null else exercise.id },
+                                    description = "Управление упражнением")
                             }
-                            Win95Button("Отмена", { noteOpen = false }, Modifier.fillMaxWidth())
+                            if (expanded) {
+                                Row {
+                                    Win95Button("↑", { onMoveExercise(exercise.id, -1) }, enabled = index > 0, description = "Выше")
+                                    Win95Button("↓", { onMoveExercise(exercise.id, 1) },
+                                        enabled = index < workout.exercises.lastIndex, description = "Ниже")
+                                    Win95Button("Заменить", { exerciseToReplace = exercise.id }, Modifier.weight(1f))
+                                    Win95Button("Удалить", { exerciseToRemove = exercise.id }, Modifier.weight(1f))
+                                }
+                                Row {
+                                    Win95Button("+ Подход", { onAddSet(exercise.id) }, Modifier.weight(1f))
+                                    Win95Button("− Последний", {
+                                        removingSet = exercise.id
+                                    }, Modifier.weight(1f),
+                                        enabled = exercise.sets.size > 1)
+                                }
+                                Text("Цель: ${exercise.repMin}–${exercise.repMax} · ${exercise.loadMode.loadHint()}",
+                                    style = W.body, color = W.ink)
+                                if (exercise.instructions.isNotBlank()) {
+                                    Text(exercise.instructions, Modifier.fillMaxWidth().background(W.note).padding(6.dp),
+                                        style = W.body, color = W.ink)
+                                }
+                                if (exercise.referenceUrl.startsWith("https://", true) || exercise.referenceUrl.startsWith("http://", true)) {
+                                    val handler = LocalUriHandler.current
+                                    Win95Button("Открыть пример", { runCatching { handler.openUri(exercise.referenceUrl) } })
+                                }
+                            }
+                            val drafts = rows.map { row ->
+                                key(row.id) {
+                                    rememberSaveable(saver = SetDraft.saver) { SetDraft() }
+                                }
+                            }
+                            val bodyOnly = exercise.loadMode == LoadMode.BODYWEIGHT
+                            Column(Modifier.fillMaxWidth().background(W.paper).bevel(true)) {
+                                JournalLine("№", if (bodyOnly) null else weightUnit.symbol, "Повт.", "Ранее",
+                                    header = true)
+                                rows.forEachIndexed { n, row ->
+                                    val draft = drafts[n]
+                                    val pending = draft.weight != null || draft.repetitions != null || draft.mark != null
+                                    val marker = when {
+                                        pending -> "✎"
+                                        row.completed -> "✓"
+                                        row.id == nextSet -> "▶"
+                                        else -> ""
+                                    }
+                                    val number = row.order + 1
+                                    val previous = setResult(row.previousLoadGrams?.toWeightText(weightUnit),
+                                        row.previousReps?.toString(), bodyOnly)
+                                    val weight = if (bodyOnly) null else
+                                        row.loadGrams?.takeIf { row.completed }?.toWeightText(weightUnit) ?: "—"
+                                    JournalLine(
+                                        "$number $marker".trimEnd(), weight,
+                                        row.reps?.takeIf { row.completed }?.toString() ?: "—", previous,
+                                        completed = row.completed, next = row.id == nextSet,
+                                        modifier = Modifier.semantics {
+                                            contentDescription = "${exercise.name}, подход №$number" +
+                                                if (pending) ", черновик" else ""
+                                        }.clickable(role = Role.Button) { selectedSet = row.id },
+                                    )
+                                }
+                            }
+                            if (set != null) {
+                                val n = rows.indexOf(set)
+                                val initial = if (set.completed) set.loadGrams else set.loadGrams
+                                    ?: rows.subList(0, n).lastOrNull { it.completed }?.loadGrams
+                                    ?: set.previousLoadGrams
+                                Win95Modal(exercise.name, { selectedSet = null }) {
+                                    SetEditor95(set, drafts[n], initial, exercise.loadMode,
+                                        exercises.find { it.id == exercise.definitionId }, weightUnit) { load, reps, effort ->
+                                        onSaveSet(set.id, load, reps, effort)
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        drafts[n].clear()
+                                        if (!set.completed && restTimerAutoStart) startRestTimer(restDurationSeconds)
+                                        selectedSet = null
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Win95Button("Свернуть", { selectedSet = null }, Modifier.weight(1f))
+                                        Win95Button("Отмена", {
+                                            drafts[n].clear()
+                                            selectedSet = null
+                                        }, Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                            if (expanded) {
+                                var noteOpen by rememberSaveable { mutableStateOf(false) }
+                                Win95Button(if (exercise.workoutNote.isBlank()) "Комментарий…" else "Комментарий ✓",
+                                    { noteOpen = !noteOpen }, Modifier.fillMaxWidth())
+                                if (noteOpen) {
+                                    Win95Modal("Комментарий", { noteOpen = false }) {
+                                        WorkoutNoteEditor(exercise.id, exercise.workoutNote) { id, note ->
+                                            onUpdateWorkoutNote(id, note)
+                                            noteOpen = false
+                                        }
+                                        Win95Button("Отмена", { noteOpen = false }, Modifier.fillMaxWidth())
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
-            if (set != null) {
-                drafts.SaveableStateProvider("${set.id}:${exercise.definitionId}") {
-                    SetEditor95(set, exercise.loadMode, exercises.find { it.id == exercise.definitionId }, weightUnit, editorLimit) { load, reps, effort ->
-                        onSaveSet(set.id, load, reps, effort)
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        if (!set.completed) {
-                            if (restTimerAutoStart) startRestTimer(restDurationSeconds)
-                            val next = all.drop(all.indexOf(set)+1).firstOrNull { !it.completed }
-                                ?: all.firstOrNull { !it.completed && it.id != set.id }
-                            selectedId = workout.exercises.find { it.sets.any { row -> row.id == next?.id } }?.id ?: exercise.id
-                            selectedSet = next?.id ?: set.id
-                        }
-                    }
-                }
+                Win95Button("+ Добавить упражнение", { showExercisePicker = true }, Modifier.fillMaxWidth())
             }
         }
+    }
+}
+
+private class SetDraft {
+    var weight by mutableStateOf<String?>(null)
+    var unit by mutableStateOf<WeightUnit?>(null)
+    var repetitions by mutableStateOf<String?>(null)
+    var mark by mutableStateOf<EffortMark?>(null)
+
+    fun clear() {
+        weight = null
+        repetitions = null
+        mark = null
+        unit = null
+    }
+
+    fun weightText(target: WeightUnit): String? {
+        val text = weight ?: return null
+        val from = unit ?: return text
+        return if (target == from) text else text.toWeightGrams(from)?.toWeightText(target).orEmpty()
+    }
+
+    companion object {
+        val saver = listSaver<SetDraft, Any?>(
+            save = { listOf(it.weight, it.unit, it.repetitions, it.mark) },
+            restore = { values -> SetDraft().apply {
+                weight = values[0] as String?
+                unit = values[1] as WeightUnit?
+                repetitions = values[2] as String?
+                mark = values[3] as EffortMark?
+            } },
+        )
+    }
+}
+
+private fun setResult(weight: String?, reps: String?, bodyOnly: Boolean): String {
+    val count = reps?.ifBlank { null }
+    if (bodyOnly) return count?.let { "$it повт." } ?: "—"
+    if (weight.isNullOrBlank() && count == null) return "—"
+    return "${weight?.ifBlank { null } ?: "—"} × ${count ?: "—"}"
+}
+
+@Composable
+private fun JournalLine(
+    number: String, weight: String?, reps: String, previous: String,
+    modifier: Modifier = Modifier, header: Boolean = false, completed: Boolean = false, next: Boolean = false,
+) {
+    val background = when {
+        header -> W.face
+        next -> Color(0xFFE4EEFF)
+        else -> W.paper
+    }
+    Row(modifier.fillMaxWidth().height(IntrinsicSize.Min).background(background),
+        verticalAlignment = Alignment.CenterVertically) {
+        @Composable
+        fun Cell(text: String, width: Float, color: Color = W.ink, bold: Boolean = false) {
+            Box(Modifier.weight(width).fillMaxHeight().heightIn(min = if (header) 30.dp else W.touch)
+                .then(if (header) Modifier.bevel() else Modifier.border(0.5.dp, W.light))
+                .padding(3.dp), contentAlignment = Alignment.Center) {
+                Text(text, style = if (header || bold) W.bold else W.body, color = color, textAlign = TextAlign.Center)
+            }
+        }
+        Cell(number, .75f, if (completed) W.success else if (next) W.title else W.ink, true)
+        if (weight != null) Cell(weight, 1f, bold = completed)
+        Cell(reps, 1f, bold = completed)
+        Cell(previous, 1.5f, if (header) W.ink else Color(0xFF505050))
     }
 }
 
 @Composable
 private fun SetEditor95(
     set: WorkoutSet,
+    draft: SetDraft,
+    initial: Long?,
     mode: LoadMode,
     definition: ExerciseDefinition?,
     unit: WeightUnit,
-    editorLimit: Dp,
     save: (Long?, Int, EffortMark) -> Unit,
 ) {
-    var grams by rememberSaveable { mutableStateOf(set.loadGrams) }
-    var weight by rememberSaveable(unit) { mutableStateOf(grams?.toWeightText(unit).orEmpty()) }
-    var enteredUnit by rememberSaveable { mutableStateOf(unit) }
-    LaunchedEffect(unit) {
-        if (enteredUnit != unit) {
-            weight = grams?.toWeightText(unit).orEmpty()
-            enteredUnit = unit
-        }
-    }
-    var reps by rememberSaveable { mutableStateOf(set.reps?.toString().orEmpty()) }
-    var effort by rememberSaveable { mutableStateOf(set.effort) }
-    val count = reps.toIntOrNull() ?: 0
     val bodyOnly = mode == LoadMode.BODYWEIGHT
+    val weight = draft.weightText(unit) ?: initial?.toWeightText(unit).orEmpty()
+    val grams = if (draft.weight == null) initial else draft.weight?.toWeightGrams(draft.unit ?: unit)
+    val reps = draft.repetitions ?: (set.reps ?: set.previousReps)?.toString().orEmpty()
+    val effort = draft.mark ?: set.effort
+    val count = reps.toIntOrNull() ?: 0
+    fun changeWeight(value: String) {
+        draft.unit = unit
+        draft.weight = value
+    }
     val planner = remember { LoadPlanner() }
     val focus = LocalFocusManager.current
     fun step(up: Boolean): (() -> Unit)? {
@@ -415,30 +505,33 @@ private fun SetEditor95(
         val next = planner.adjacentLoad(type, grams, up, definition?.availableLoadsGrams.orEmpty(),
             definition?.barWeightGrams) ?: return null
         return {
-            grams = next
-            weight = next.toWeightText(unit)
+            changeWeight(next.toWeightText(unit))
         }
     }
-    Column(Modifier.fillMaxWidth().heightIn(max = editorLimit).verticalScroll(rememberScrollState()).padding(3.dp),
+    Column(Modifier.fillMaxWidth().background(W.light).bevel(true).padding(5.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (!bodyOnly) {
-            Win95NumberPicker("Вес · ${mode.loadLabel(unit)}", weight, { input ->
-                if (input.length <= 9 && input.matches(Regex("[0-9]*[.,]?[0-9]*"))) {
-                    weight = input
-                    grams = input.toWeightGrams(unit)
-                }
-            }, step(false), step(true))
+        Row {
+            Text("Подход №${set.order + 1}", Modifier.weight(1f), color = W.ink, style = W.bold)
+            val previous = setResult(set.previousLoadGrams?.toWeightText(unit), set.previousReps?.toString(), bodyOnly)
+            Text("Ранее · $previous", color = W.ink, style = W.body)
         }
-        Win95NumberPicker("Повторения", reps, { reps = it.filter(Char::isDigit).take(4) },
-            if (count > 0) ({ reps = (count - 1).toString() }) else null,
-            if (count < 9999) ({ reps = (count + 1).toString() }) else null,
-            keyboard = KeyboardType.Number)
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (!bodyOnly) {
+                Win95NumberPicker(mode.loadLabel(unit), weight, { input ->
+                    if (input.length <= 9 && input.matches(Regex("[0-9]*[.,]?[0-9]*"))) changeWeight(input)
+                }, step(false), step(true), Modifier.widthIn(min = 180.dp).weight(1f))
+            }
+            Win95NumberPicker("Повторения", reps, { draft.repetitions = it.filter(Char::isDigit).take(4) },
+                if (count > 0) ({ draft.repetitions = (count - 1).toString() }) else null,
+                if (count < 9999) ({ draft.repetitions = (count + 1).toString() }) else null,
+                Modifier.widthIn(min = 152.dp).weight(1f), keyboard = KeyboardType.Number)
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Запас", color = W.ink, style = W.body, modifier = Modifier.padding(end = 4.dp))
             listOf("2+" to EffortMark.RIR_2_PLUS, "1" to EffortMark.RIR_1, "Отказ" to EffortMark.FAILURE)
                 .forEach { (text, mark) ->
                     Win95Button((if (mark == effort) "● " else "") + text, {
-                        effort = if (effort == mark) EffortMark.UNKNOWN else mark
+                        draft.mark = if (effort == mark) EffortMark.UNKNOWN else mark
                     }, Modifier.weight(if (mark == EffortMark.FAILURE) 1.5f else 1f))
                 }
         }
@@ -466,9 +559,10 @@ private fun Long.toMeasurementDate(): String =
     SimpleDateFormat("dd.MM.yyyy", Locale.getDefault()).format(Date(this))
 
 private fun LoadMode.loadLabel(unit: WeightUnit): String = when (this) {
-    LoadMode.ASSISTANCE -> "помощь, ${unit.symbol}"
+    LoadMode.ASSISTANCE -> "Помощь, ${unit.symbol}"
+    LoadMode.DUMBBELL_PER_HAND -> "Одна гантель, ${unit.symbol}"
     LoadMode.BODYWEIGHT_ADDED -> "доп. ${unit.symbol}"
-    else -> unit.symbol
+    else -> "Вес, ${unit.symbol}"
 }
 
 private fun LoadMode.loadHint(): String = when (this) {

@@ -9,6 +9,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.contentDescription
@@ -53,7 +54,14 @@ fun HistoryScreen(
                         Win95Window("${workout.completedAt.formatDate()} · ${workout.name}") {
                             WorkoutTotals(workout)
                             workout.exercises.forEach { exercise ->
-                                Text(exercise.name, style = W.bold, color = W.ink)
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    ExerciseIcon(exercise.name, exercise.loadMode, 24.dp)
+                                    Text(exercise.name, Modifier.weight(1f), style = W.bold, color = W.ink)
+                                }
                                 val sets = exercise.sets.filter { it.completed }
                                 if (sets.isEmpty()) Text("Нет завершённых подходов", style = W.body, color = W.ink)
                                 else Win95Table(listOf("№", "Нагрузка", "Повт.", "RIR"), sets.map { set ->

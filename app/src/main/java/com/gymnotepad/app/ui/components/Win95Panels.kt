@@ -17,11 +17,22 @@ import androidx.compose.ui.window.Dialog
 import com.gymnotepad.app.ui.theme.Win95 as W
 
 @Composable
-fun Win95Window(title: String, modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+fun Win95Window(
+    title: String,
+    modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null,
+    contentModifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Column(modifier.fillMaxWidth().background(W.face).bevel().padding(2.dp)) {
-        Text(title, Modifier.fillMaxWidth().background(W.title).padding(W.gap).semantics { heading() },
-            color = W.paper, style = W.heading)
-        Column(Modifier.fillMaxWidth().padding(W.gap), verticalArrangement = Arrangement.spacedBy(W.gap),
+        Row(Modifier.fillMaxWidth().background(W.title), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, Modifier.weight(1f).padding(W.gap).semantics { heading() },
+                color = W.paper, style = W.heading)
+            if (onClose != null) {
+                Win95Button("×", onClose, Modifier.padding(3.dp), description = "Закрыть окно «$title»")
+            }
+        }
+        Column(contentModifier.fillMaxWidth().padding(W.gap), verticalArrangement = Arrangement.spacedBy(W.gap),
             content = content)
     }
 }
@@ -29,7 +40,7 @@ fun Win95Window(title: String, modifier: Modifier = Modifier, content: @Composab
 @Composable
 fun Win95Modal(title: String, dismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = dismiss) {
-        Win95Window(title, Modifier.verticalScroll(rememberScrollState()), content)
+        Win95Window(title, Modifier.verticalScroll(rememberScrollState()), content = content)
     }
 }
 
@@ -88,8 +99,8 @@ private fun ControlsPreview() {
     var dialog by remember { mutableStateOf(false) }
     Column(Modifier.background(W.desktop).padding(W.gap), verticalArrangement = Arrangement.spacedBy(W.gap)) {
         Win95Window("Жим гантелей на наклонной") {
-            Win95Table(listOf("Подход", "Ранее", "кг", "Повт."),
-                listOf(listOf("1", "32 × 10", "32", "10"), listOf("2", "32 × 9", "32", "—")),
+            Win95Table(listOf("№", "кг", "Повт.", "Ранее"),
+                listOf(listOf("1", "32", "10", "32 × 10"), listOf("2", "32", "—", "32 × 9")),
                 selected) { selected = it }
             Win95NumberPicker("Вес гантели, кг", weight, { weight = it },
                 { weight = ((weight.toIntOrNull() ?: 0) - 2).coerceAtLeast(0).toString() },

@@ -1,11 +1,16 @@
 package com.gymnotepad.app.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.dp
 import com.gymnotepad.app.data.*
 import com.gymnotepad.app.domain.EffortMark
 import com.gymnotepad.app.domain.LoadMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -17,6 +22,26 @@ class HistoryScreenTest {
         val exercise = WorkoutExercise("e$i", "press", "Жим", LoadMode.EXTERNAL_TOTAL, 8, 12,
             workoutNote = "Угол 30°", sets = listOf(set, set.copy(id = "other", order = 1, completed = false)))
         CompletedWorkout("w$i", "Верх", 0, (3L - i) * 60000, listOf(exercise))
+    }
+
+    @Test
+    fun longExerciseTitleLeavesRoomForIconWithoutIndentingResults() {
+        val name = "Жим гантелей на наклонной скамье узким хватом"
+        val workout = history.first()
+        val exercise = workout.exercises.single().copy(name = name)
+        compose.setContent {
+            Box(Modifier.width(320.dp)) {
+                HistoryScreen(listOf(workout.copy(exercises = listOf(exercise))),
+                    emptyList(), emptyList(), WeightUnit.KILOGRAMS)
+            }
+        }
+        val title = compose.onNodeWithText(name).getUnclippedBoundsInRoot()
+        val first = compose.onNodeWithText("№").getUnclippedBoundsInRoot()
+        val last = compose.onNodeWithText("RIR").getUnclippedBoundsInRoot()
+        assertTrue(title.left - first.left >= 20.dp)
+        assertTrue(title.bottom <= first.top)
+        assertTrue(last.right - first.left > 260.dp)
+        compose.onNodeWithText("32 кг").assertExists()
     }
 
     @Test

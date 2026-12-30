@@ -2,6 +2,12 @@ package com.gymnotepad.app.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,9 +23,11 @@ import com.gymnotepad.app.ui.theme.Win95 as W
 import java.math.BigDecimal
 
 @Composable
-internal fun CatalogWindow(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun CatalogWindow(title: String, onClose: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     Box(Modifier.fillMaxSize().background(W.desktop).statusBarsPadding().padding(W.gap)) {
-        Win95Window(title, Modifier.verticalScroll(rememberScrollState()), content)
+        val scroll = Modifier.verticalScroll(rememberScrollState())
+        if (onClose == null) Win95Window(title, scroll, content = content)
+        else Win95Window(title, onClose = onClose, contentModifier = scroll, content = content)
     }
 }
 
@@ -33,7 +41,10 @@ fun CatalogScreen(
     var query by rememberSaveable { mutableStateOf("") }
     var archive by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
-    val current = exercises.find { it.id == editing }
+    var browsing by rememberSaveable { mutableStateOf(false) }
+    var preset by rememberSaveable { mutableStateOf<String?>(null) }
+    val current = if (editing == "") library.find { it.name == preset }?.draft()
+        else exercises.find { it.id == editing }
     if (editing != null) {
         BackHandler { editing = null }
         if (editing == "" || current != null) {
@@ -42,6 +53,7 @@ fun CatalogScreen(
                     onCreate(item.name, item.loadMode, item.progressionType, item.availableLoadsGrams,
                         item.barWeightGrams, item.notes, item.referenceUrl)
                     archive = false
+                    browsing = false
                 } else onEdit(item)
                 editing = null
                 query = ""
@@ -52,12 +64,21 @@ fun CatalogScreen(
         }
         return
     }
+    if (browsing) {
+        BackHandler { browsing = false }
+        LibraryScreen(exercises, { browsing = false }) {
+            preset = it
+            editing = ""
+        }
+        return
+    }
     val visible = exercises.filter { it.archived == archive && it.name.contains(query.trim(), true) }
     CatalogWindow("Упражнения") {
         Row(horizontalArrangement = Arrangement.spacedBy(W.gap)) {
-            Win95Button("Создать…", { editing = "" }, Modifier.weight(1f))
+            Win95Button("Создать…", { preset = null; editing = "" }, Modifier.weight(1f))
             Win95Button(if (archive) "Активные" else "Архив", { archive = !archive }, Modifier.weight(1f))
         }
+        if (!archive) Win95Button("Из библиотеки · ${library.size}", { browsing = true }, Modifier.fillMaxWidth())
         Win95Field("Поиск по названию", query, { query = it }, Modifier.fillMaxWidth())
         Text(if (archive) "Архив · ${visible.size}" else "Активные · ${visible.size}", style = W.bold, color = W.ink)
         ExerciseList(visible) { editing = it }
@@ -67,8 +88,64 @@ fun CatalogScreen(
 @Composable
 internal fun ExerciseList(items: List<ExerciseDefinition>, choose: (String) -> Unit) {
     if (items.isEmpty()) Text("Нет подходящих упражнений", style = W.body, color = W.ink)
-    else Win95Table(listOf("Упражнение", "Нагрузка"),
-        items.map { listOf(it.name, it.loadMode.displayName()) }, null) { choose(items[it].id) }
+    else ExerciseGrid(items, { it.name }, { it.loadMode }, { it.loadMode.displayName() }) { choose(it.id) }
+}
+
+@Composable
+private fun LibraryScreen(exercises: List<ExerciseDefinition>, close: () -> Unit, choose: (String) -> Unit) {
+    var group by rememberSaveable { mutableStateOf("Все") }
+    var query by rememberSaveable { mutableStateOf("") }
+    val known = exercises.associateBy { it.name.trim().lowercase() }
+    val matches = library.filter { (group == "Все" || it.group == group) && it.name.contains(query.trim(), true) }
+    CatalogWindow("Библиотека упражнений") {
+        Win95Button("Назад к моим упражнениям", close, Modifier.fillMaxWidth())
+        Win95Field("Поиск по названию", query, { query = it }, Modifier.fillMaxWidth())
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for (label in listOf("Все") + library.map { it.group }.distinct()) {
+                Win95Button(if (group == label) "✓ $label" else label, { group = label })
+            }
+        }
+        if (matches.isEmpty()) Text("Нет подходящих упражнений", style = W.body, color = W.ink)
+        ExerciseGrid(matches, { it.name }, { it.mode }, {
+            when (known[it.name.lowercase()]?.archived) {
+                true -> "В архиве"
+                false -> "✓ Добавлено"
+                null -> "+ ${it.group}"
+            }
+        }, { it.name.lowercase() !in known }) { choose(it.name) }
+    }
+}
+
+@Composable
+private fun <T> ExerciseGrid(
+    items: List<T>, name: (T) -> String, mode: (T) -> LoadMode, caption: (T) -> String,
+    enabled: (T) -> Boolean = { true }, choose: (T) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns = (maxWidth.value / (142 * LocalDensity.current.fontScale)).toInt().coerceIn(1, 4)
+        Column(verticalArrangement = Arrangement.spacedBy(W.gap)) {
+            for (row in items.chunked(columns)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(W.gap)) {
+                    for (item in row) {
+                        val active = enabled(item)
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().bevel()
+                                .background(if (active) W.paper else W.light)
+                                .clickable(enabled = active) { choose(item) }.padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            ExerciseIcon(name(item), mode(item), 52.dp)
+                            Text(name(item), style = W.bold, color = W.ink, textAlign = TextAlign.Center)
+                            Spacer(Modifier.weight(1f))
+                            Text(caption(item), style = W.body, color = if (active) W.title else W.success,
+                                textAlign = TextAlign.Center)
+                        }
+                    }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -100,8 +177,11 @@ private fun ExerciseEditor(
         url.isNotBlank() && !url.trim().isWebUrl() -> "Ссылка должна начинаться с https:// или http://"
         else -> null
     }
-    CatalogWindow(if (item == null) "Новое упражнение" else "Свойства упражнения") {
-        Win95Field("Название", name, { name = it }, Modifier.fillMaxWidth())
+    CatalogWindow(if (item?.id.isNullOrEmpty()) "Новое упражнение" else "Свойства упражнения") {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(W.gap)) {
+            ExerciseIcon(name, mode)
+            Win95Field("Название", name, { name = it }, Modifier.weight(1f))
+        }
         Choice("Тип нагрузки", LoadMode.entries, mode, { it.displayName() }) { mode = it }
         if (copy) Text("Есть записи тренировок. Для другого типа укажите новое название. Исходное упражнение сохранится.",
             Modifier.background(W.note).padding(W.gap), color = W.ink, style = W.body)
@@ -116,7 +196,7 @@ private fun ExerciseEditor(
                 weights.mapNotNull { it.toGrams() }.distinct().sorted(), if (barbell) bar.toGrams() else null,
                 notes.trim(), url.trim()))
         }, Modifier.fillMaxWidth(), enabled = error == null)
-        if (item != null) Win95Button(if (item.archived) "Восстановить" else "В архив…",
+        if (item != null && item.id.isNotEmpty()) Win95Button(if (item.archived) "Восстановить" else "В архив…",
             { if (item.archived) toggleArchive() else confirm = true }, Modifier.fillMaxWidth())
         Win95Button("Отмена", close, Modifier.fillMaxWidth())
     }

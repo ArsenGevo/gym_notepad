@@ -16,6 +16,30 @@ class CatalogScreenTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
+    fun libraryFiltersAndCreatesOnlyAfterSaving() {
+        val saved = mutableStateOf<List<ExerciseDefinition>>(emptyList())
+        compose.setContent {
+            CatalogScreen(saved.value, { name, mode, progression, loads, bar, notes, url ->
+                saved.value = listOf(ExerciseDefinition("added", name, mode, progression, loads, bar, notes, url))
+            }, { error("Unexpected edit") }, { _, _ -> error("Unexpected archive") })
+        }
+        fun button(label: String) = compose.onNodeWithContentDescription(label).performScrollTo().performClick()
+        button("Из библиотеки · 24")
+        button("Грудь")
+        compose.onNodeWithText("Подтягивания").assertDoesNotExist()
+        compose.onNodeWithText("Жим штанги лёжа").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(0, saved.value.size) }
+        button("Сохранить")
+        compose.runOnIdle {
+            val added = saved.value.single()
+            assertEquals(LoadMode.EXTERNAL_TOTAL, added.loadMode)
+            assertEquals(20_000L, added.barWeightGrams)
+        }
+        button("Из библиотеки · 24")
+        compose.onNodeWithText("Жим штанги лёжа").assertIsNotEnabled()
+    }
+
+    @Test
     fun searchRenameArchiveAndRestore() {
         val exercise = mutableStateOf(ExerciseDefinition(
             "test", "Тяга", LoadMode.MACHINE, LoadProgressionType.CUSTOM_VALUES, listOf(5000L), null,

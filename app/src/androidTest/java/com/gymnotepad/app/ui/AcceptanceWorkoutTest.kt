@@ -38,6 +38,7 @@ class AcceptanceWorkoutTest {
             click("Начать тренировку")
             click("Тренировка A · 1 упр.")
             for (index in 1..3) {
+                click("Жим гантелей на наклонной, подход №$index")
                 val save = "Сохранить подход №$index"
                 awaitNode(hasContentDescription(save))
                 val fields = ui.onAllNodes(hasSetTextAction())
@@ -59,7 +60,7 @@ class AcceptanceWorkoutTest {
                 }
                 click(save)
             }
-            awaitNode(hasContentDescription("Обновить подход №3"))
+            awaitNode(hasText("3 из 3 подходов"))
             awaitNode(hasContentDescription("Завершить")).performClick()
             awaitNode(hasText("Итоги тренировки"))
             val workout = runBlocking { repository.observeHistory().first().first() }
