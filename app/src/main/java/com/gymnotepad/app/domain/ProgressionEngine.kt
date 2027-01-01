@@ -56,6 +56,8 @@ data class ExercisePerformance(
     val hasPain: Boolean = false,
     val hadTechniqueBreakdown: Boolean = false,
     val improvedAtSameLoad: Boolean = false,
+    // Ложь, если часть рабочих подходов выполнена на другом весе или после разминки остался один рабочий подход.
+    val workingLoadConfirmed: Boolean = true,
 )
 
 data class Recommendation(
@@ -77,6 +79,10 @@ class ProgressionEngine {
         }
 
         val plannedSets = performance.sets.take(performance.plannedWorkSets)
+        if (plannedSets.isEmpty()) {
+            return WorkoutOutcome.MISSED
+        }
+
         if (plannedSets.any { it.reps == null }) {
             return WorkoutOutcome.MISSED
         }
@@ -86,7 +92,7 @@ class ProgressionEngine {
         }
 
         if (plannedSets.all { requireNotNull(it.reps) >= performance.repMax }) {
-            return if (plannedSets.last().effort == EffortMark.FAILURE) {
+            return if (plannedSets.last().effort == EffortMark.FAILURE || !performance.workingLoadConfirmed) {
                 WorkoutOutcome.BORDERLINE
             } else {
                 WorkoutOutcome.SUCCESS
@@ -103,6 +109,11 @@ class ProgressionEngine {
             WorkoutOutcome.BORDERLINE
         }
     }
+
+    // Пограничный результат только из-за неподтверждённого рабочего веса, иначе это был бы SUCCESS.
+    private fun unconfirmedWorkingLoad(performance: ExercisePerformance): Boolean =
+        !performance.workingLoadConfirmed &&
+            evaluate(performance.copy(workingLoadConfirmed = true)) == WorkoutOutcome.SUCCESS
 
     fun recommend(
         historyNewestFirst: List<ExercisePerformance>,
@@ -122,8 +133,11 @@ class ProgressionEngine {
 
         val outcomes = historyNewestFirst.map(::evaluate)
         val current = outcomes.first()
-        val successStreak = outcomes.takeWhile { it == WorkoutOutcome.SUCCESS }.size
         val currentLoad = historyNewestFirst.first().loadGrams
+        // Серия продолжается только при той же нагрузке, что и в последней тренировке; null равен null.
+        val successStreak = outcomes.zip(historyNewestFirst).takeWhile { (outcome, performance) ->
+            outcome == WorkoutOutcome.SUCCESS && performance.loadGrams == currentLoad
+        }.size
 
         if (current == WorkoutOutcome.BLOCKED) {
             return Recommendation(
@@ -155,7 +169,7 @@ class ProgressionEngine {
                 action = RecommendationAction.INCREASE_LOAD,
                 suggestedLoadGrams = nextLoad,
                 successStreak = successStreak,
-                reason = "Цель выполнена в $successStreak тренировках подряд",
+                reason = "Цель выполнена в $successStreak тренировках подряд с текущей нагрузкой",
             )
         }
 
@@ -169,13 +183,17 @@ class ProgressionEngine {
             )
         }
 
-        if (outcomes.take(2).size == 2 && outcomes.take(2).all { it == WorkoutOutcome.MISSED }) {
+        val latestTwo = historyNewestFirst.take(2)
+        if (latestTwo.size == 2 &&
+            latestTwo.all { it.loadGrams == currentLoad } &&
+            outcomes.take(2).all { it == WorkoutOutcome.MISSED }
+        ) {
             return Recommendation(
                 outcome = current,
                 action = RecommendationAction.CONSIDER_REDUCTION,
                 suggestedLoadGrams = currentLoad,
                 successStreak = 0,
-                reason = "Целевой диапазон не достигнут два раза подряд",
+                reason = "Целевой диапазон не достигнут на текущем весе два раза подряд",
             )
         }
 
@@ -184,7 +202,11 @@ class ProgressionEngine {
             action = RecommendationAction.KEEP_LOAD_REPEAT,
             suggestedLoadGrams = currentLoad,
             successStreak = successStreak,
-            reason = "Сохраните нагрузку и повторите попытку",
+            reason = if (unconfirmedWorkingLoad(historyNewestFirst.first())) {
+                "Рабочий вес не подтверждён: нужны все рабочие подходы на одном весе, после разминки — не меньше двух"
+            } else {
+                "Сохраните нагрузку и повторите попытку"
+            },
         )
     }
 }

@@ -5,6 +5,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 
 private val GRAMS_PER_POUND = BigDecimal("453.59237")
+private const val MAX_WEIGHT_TEXT_LENGTH = 32
 
 val WeightUnit.symbol: String get() = if (this == WeightUnit.KILOGRAMS) "кг" else "lb"
 
@@ -13,10 +14,16 @@ fun Long.toWeightText(unit: WeightUnit): String {
     return value.stripTrailingZeros().toPlainString()
 }
 
-fun String.toWeightGrams(unit: WeightUnit): Long? = runCatching {
-    val value = replace(',', '.').toBigDecimalOrNull() ?: return null
-    if (unit == WeightUnit.KILOGRAMS) value.multiply(BigDecimal(1_000)) else value.multiply(GRAMS_PER_POUND)
-}.getOrNull()?.setScale(0, RoundingMode.HALF_UP)?.longValueExact()
+fun String.toWeightGrams(unit: WeightUnit): Long? {
+    if (isEmpty() || length > MAX_WEIGHT_TEXT_LENGTH || any { it == 'e' || it == 'E' }) return null
+    return runCatching {
+        val value = replace(',', '.').toBigDecimalOrNull() ?: return null
+        if (value.signum() < 0) return null
+        val grams = if (unit == WeightUnit.KILOGRAMS) value.multiply(BigDecimal(1_000))
+        else value.multiply(GRAMS_PER_POUND)
+        grams.setScale(0, RoundingMode.HALF_UP).longValueExact()
+    }.getOrNull()
+}
 
 fun Long.formatWeight(unit: WeightUnit): String = "${toWeightText(unit)} ${unit.symbol}"
 

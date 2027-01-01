@@ -49,16 +49,20 @@ class BackupRepository(
         require(root.optInt("formatVersion") == 1) { "Неподдерживаемая версия резервной копии" }
         require(root.optInt("databaseVersion") in 4..6) { "Несовместимая версия базы данных" }
         val settings = settingsRepository.parseBackup(root.getJSONObject("settings"))
-        val tables = root.getJSONObject("tables")
-        insertOrder.forEach { require(tables.has(it)) { "В копии отсутствует таблица $it" } }
+        val tableRows = root.getJSONObject("tables")
+        insertOrder.forEach { require(tableRows.has(it)) { "В копии отсутствует таблица $it" } }
+        val parsed = insertOrder.associateWith { table ->
+            val rows = tableRows.getJSONArray(table)
+            (0 until rows.length()).map { index -> rows.getJSONObject(index).toRowMap() }
+        }
+        validateBackupRows(parsed)
 
         database.withTransaction {
             val db = database.openHelper.writableDatabase
             insertOrder.asReversed().forEach { db.execSQL("DELETE FROM $it") }
             insertOrder.forEach { table ->
-                val rows = tables.getJSONArray(table)
-                repeat(rows.length()) { index ->
-                    val values = rows.getJSONObject(index).toContentValues()
+                parsed.getValue(table).forEach { row ->
+                    val values = row.toContentValues()
                     if (root.getInt("databaseVersion") == 4) {
                         when (table) {
                             "workout_sessions" -> values.put("lastActivityAt", values.getAsLong("startedAt"))
@@ -99,10 +103,13 @@ class BackupRepository(
     }
 }
 
-private fun JSONObject.toContentValues() = ContentValues().also { values ->
-    keys().forEach { key ->
-        when (val value = get(key)) {
-            JSONObject.NULL -> values.putNull(key)
+private fun JSONObject.toRowMap(): Map<String, Any?> =
+    keys().asSequence().associateWith { key -> get(key).takeIf { it !== JSONObject.NULL } }
+
+private fun Map<String, Any?>.toContentValues() = ContentValues().also { values ->
+    forEach { (key, value) ->
+        when (value) {
+            null -> values.putNull(key)
             is Int -> values.put(key, value)
             is Long -> values.put(key, value)
             is Double -> values.put(key, value)

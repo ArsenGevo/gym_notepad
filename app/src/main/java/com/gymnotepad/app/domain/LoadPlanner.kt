@@ -43,18 +43,24 @@ class LoadPlanner {
         barWeightGrams: Long?,
     ): LoadPlan? {
         val current = currentLoadGrams ?: return null
+        val step = when (progressionType) {
+            LoadProgressionType.DUMBBELL_2_KG -> 2_000L
+            LoadProgressionType.BARBELL_PLATES,
+            LoadProgressionType.PLATE_LOADED,
+            -> 2 * STANDARD_PLATES_GRAMS.min()
+            else -> 0L
+        }
         val next = when (progressionType) {
-            LoadProgressionType.DUMBBELL_2_KG -> current + 2_000
             LoadProgressionType.CUSTOM_VALUES -> if (loadMode == LoadMode.ASSISTANCE) {
                 availableLoadsGrams.filter { it < current }.maxOrNull()
             } else {
                 availableLoadsGrams.filter { it > current }.minOrNull()
             }
-            LoadProgressionType.BARBELL_PLATES,
-            LoadProgressionType.PLATE_LOADED,
-            -> current + 2 * STANDARD_PLATES_GRAMS.min()
             LoadProgressionType.NONE -> null
+            // Помощь уменьшается на шаг, поэтому вычитаем; блины считаем уже для новой нагрузки.
+            else -> if (loadMode == LoadMode.ASSISTANCE) current - step else current + step
         } ?: return null
+        if (next < 0) return null
 
         val plates = when (progressionType) {
             LoadProgressionType.BARBELL_PLATES -> platesPerSide(next, barWeightGrams ?: 20_000)

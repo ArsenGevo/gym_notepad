@@ -518,6 +518,12 @@ RecommendationSnapshot
 
 Алгоритм читает последовательные завершённые выполнения упражнения в обратном хронологическом порядке и останавливается при первом результате, который не является `SUCCESS`.
 
+Серия считается только при одной и той же нагрузке: следующий результат учитывается, пока он `SUCCESS` и `loadGrams` совпадает с нагрузкой последней тренировки, а `null` равен `null` для собственного веса. Смена веса обнуляет счётчик. Два `MISSED` подряд тоже должны быть при одинаковой нагрузке, иначе снижение не предлагается.
+
+Одно выполнение на тренировку: если упражнение встречается в сессии несколько раз (два блока), подходы объединяются в порядке упражнений, а затем подходов, и сравнение ведётся только с более старыми тренировками.
+
+Тип подхода в базе не хранится, поэтому разминочные подходы выводятся: завершённый подход легче рабочей нагрузки и стоящий до первого подхода на этой нагрузке считается разминочным и не входит ни в подходы, ни в плановое количество. Для `ASSISTANCE` «легче» означает больше помощи. Пропущенные подходы остаются в плане. Если после отбрасывания разминки остался подход не на рабочей нагрузке или подходов на нагрузке меньше двух, рабочая нагрузка не подтверждена и успех понижается до `BORDERLINE`. Для `BODYWEIGHT` веса подходов игнорируются полностью.
+
 `UNKNOWN` в оценке усилия само по себе не блокирует успех, если выполнены повторения и отсутствуют признаки боли, нарушения техники и явного отказа. Объяснение рекомендации получает более низкую уверенность.
 
 ## 10. Псевдокод рекомендации
@@ -527,7 +533,13 @@ evaluate(sessionExercise):
     if hasPain or hadTechniqueBreakdown:
         return BLOCKED
 
-    workSets = completed WORK sets ordered by sortOrder
+    workSets = completed WORK sets ordered by sortOrder, merged over all blocks of the exercise
+
+    # Разминочные подходы выводятся по весу, пока нет явного типа подхода
+    warmUps = sets lighter than working load (для ASSISTANCE: больше помощи) до первого подхода на рабочей нагрузке
+    workSets = workSets - warmUps            # пропущенные подходы остаются в плане
+    workingLoadConfirmed = все подходы на рабочей нагрузке и (разминок нет или на нагрузке >= 2 подходов)
+    # для BODYWEIGHT веса подходов не учитываются: разминок нет, подтверждено всегда
 
     if workSets.count < plannedWorkSetCount:
         return MISSED
@@ -539,7 +551,7 @@ evaluate(sessionExercise):
         return MISSED
 
     if every set.reps >= repMax:
-        if last.effort == FAILURE:
+        if last.effort == FAILURE or not workingLoadConfirmed:
             return BORDERLINE
         return SUCCESS
 
@@ -553,11 +565,14 @@ evaluate(sessionExercise):
 
 recommend(history, successesRequired, increment):
     current = evaluate(history.latest)
+    # одна тренировка = одно выполнение: блоки одного упражнения объединены
 
     if current == BLOCKED:
         return MANUAL_REVIEW
 
-    if consecutive SUCCESS count >= successesRequired:
+    streak = число первых результатов SUCCESS с нагрузкой последней тренировки
+
+    if streak >= successesRequired:
         if increment is known:
             return INCREASE_LOAD by one available increment
         return MANUAL_REVIEW to choose next available load
@@ -568,13 +583,13 @@ recommend(history, successesRequired, increment):
     if current == SUCCESS or current == BORDERLINE:
         return KEEP_LOAD_REPEAT
 
-    if latest two comparable outcomes are MISSED:
+    if latest two outcomes are MISSED and at the same loadGrams:
         return CONSIDER_REDUCTION
 
     return KEEP_LOAD_REPEAT
 ```
 
-Для `ASSISTANCE` действие `INCREASE_LOAD` преобразуется в уменьшение помощи на доступный шаг. Для `BODYWEIGHT` сначала повышается цель повторений или сложность варианта; дополнительный вес предлагается только в режиме `BODYWEIGHT_ADDED`.
+Для `ASSISTANCE` действие `INCREASE_LOAD` преобразуется в уменьшение помощи на доступный шаг. Для схем с фиксированным шагом (`DUMBBELL_2_KG`, штанга и блины) из текущей нагрузки вычитается шаг, результат не ниже нуля, а блины пересчитываются для новой нагрузки. Для `BODYWEIGHT` сначала повышается цель повторений или сложность варианта; дополнительный вес предлагается только в режиме `BODYWEIGHT_ADDED`.
 
 ## 11. Резервная копия
 

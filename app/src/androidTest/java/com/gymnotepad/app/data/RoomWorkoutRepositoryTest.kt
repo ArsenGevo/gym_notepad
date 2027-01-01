@@ -406,6 +406,36 @@ class RoomWorkoutRepositoryTest {
     }
 
     @Test
+    fun invalidEffortDoesNotReplaceExistingData() = runBlocking<Unit> {
+        val settings = UserSettingsRepository(context)
+        val backup = BackupRepository(context, database, settings)
+        val file = File(context.cacheDir, "invalid-effort.json")
+        val uri = Uri.fromFile(file)
+        try {
+            repository.ensureStarterData()
+            repository.startWorkoutFromTemplate(repository.observeTemplates().first().single().id)
+            repository.saveBodyWeight(80_000)
+            settings.setRestSeconds(150)
+            val originalSettings = settings.settings.value
+            backup.exportTo(uri)
+            val root = JSONObject(file.readText())
+            val sets = root.getJSONObject("tables").getJSONArray("workout_sets")
+            check(sets.length() > 0)
+            sets.getJSONObject(0).put("effort", "RIR_3")
+            file.writeText(root.toString())
+            repository.createTemplate("После экспорта")
+            val before = repository.observeTemplates().first()
+            val weightBefore = repository.observeBodyWeight().first()
+            check(runCatching { backup.importFrom(uri) }.exceptionOrNull() is IllegalArgumentException)
+            assertEquals(before, repository.observeTemplates().first())
+            assertEquals(weightBefore, repository.observeBodyWeight().first())
+            assertEquals(originalSettings, settings.settings.value)
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun importSupportsV4V5AndArchiveInV6() = runBlocking<Unit> {
         val backup = BackupRepository(context, database, UserSettingsRepository(context))
         repository.ensureStarterData()

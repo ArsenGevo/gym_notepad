@@ -61,6 +61,47 @@ class LoadPlannerTest {
     }
 
     @Test
+    fun `assistance with step progression reduces help`() {
+        val result = planner.nextLoad(
+            LoadProgressionType.DUMBBELL_2_KG,
+            LoadMode.ASSISTANCE,
+            20_000,
+            emptyList(),
+            null,
+        )
+
+        assertEquals(18_000L, result?.nextLoadGrams)
+        assertEquals(emptyList<Long>(), result?.platesPerSideGrams)
+    }
+
+    @Test
+    fun `assistance with barbell subtracts the step and recalculates plates`() {
+        val result = planner.nextLoad(
+            LoadProgressionType.BARBELL_PLATES,
+            LoadMode.ASSISTANCE,
+            40_000,
+            emptyList(),
+            20_000,
+        )
+
+        assertEquals(37_500L, result?.nextLoadGrams)
+        assertEquals(listOf(5_000L, 2_500L, 1_250L), result?.platesPerSideGrams)
+    }
+
+    @Test
+    fun `assistance step below zero help has no next load`() {
+        val result = planner.nextLoad(
+            LoadProgressionType.PLATE_LOADED,
+            LoadMode.ASSISTANCE,
+            1_250,
+            emptyList(),
+            null,
+        )
+
+        assertNull(result)
+    }
+
+    @Test
     fun `custom machine without a next value does not invent one`() {
         val result = planner.nextLoad(
             LoadProgressionType.CUSTOM_VALUES,
